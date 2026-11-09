@@ -2367,8 +2367,10 @@
       .screen-container:fullscreen { --screen-w: min(100vw, (100vh - 128px) * 4 / 3); flex-direction: column; gap: 8px; }
       .screen-container:fullscreen .vkeys { width: min(100vw - 16px, 640px); line-height: normal; }
     }
+    /* sideways, a column of their own beside the screen -- not over it */
     @media (hover: none) and (pointer: coarse) and (orientation: landscape) {
-      .screen-container:fullscreen { --screen-w: min(100vw - 108px, 100vh * 4 / 3); flex-direction: row; }
+      .screen-container:fullscreen { --screen-w: min(100vw - 108px, 100vh * 4 / 3); flex-direction: row-reverse; }
+      .screen-container:fullscreen .vkeys { position: static; transform: none; width: 84px; flex: none; }
     }
 
     @media (prefers-reduced-motion: reduce) {
