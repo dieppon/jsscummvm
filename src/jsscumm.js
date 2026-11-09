@@ -477,10 +477,42 @@ function assert(condition) {
   // it, and the rest go to the game. They call the menu and the game
   // directly rather than faking a key event, which mobile Safari need not
   // deliver as a real one.
+  // The Keyboard key raises the phone's keyboard, typing into an input of
+  // its own: each character goes to the game as that key, Backspace as
+  // Backspace; Enter goes too, and puts the keyboard away. (It keeps one
+  // space in the input, so Backspace has something to take.)
+  var gameKeys = document.getElementById("game-keys"),
+      keyboardKey = document.querySelector('.vkey[data-action="keyboard"]');
+  if (gameKeys && keyboardKey) {
+    gameKeys.addEventListener("input", function(e) {
+      var typed, i;
+      if (e.inputType && /^delete/.test(e.inputType)) ScummVM.pressKey("Backspace", "Backspace");
+      else {
+        typed = e.data != null ? e.data : gameKeys.value.slice(1);
+        for (i = 0; i < typed.length; i++) ScummVM.pressKey(typed.charAt(i), "");
+      }
+      gameKeys.value = " ";
+    });
+    gameKeys.addEventListener("keydown", function(e) {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      ScummVM.pressKey("Enter", "Enter");
+      gameKeys.blur();
+    });
+    gameKeys.addEventListener("focus", function() { keyboardKey.setAttribute("aria-pressed", "true"); });
+    gameKeys.addEventListener("blur", function() { keyboardKey.setAttribute("aria-pressed", "false"); });
+  }
+
   document.querySelectorAll(".vkey").forEach(function(el) {
     el.addEventListener("click", function(e) {
       var key = el.getAttribute("data-key"), eng = ScummVM.engine,
           menuOpen = !!(eng && eng._menuOpen);
+      // the keyboard: focused in the tap itself, or iOS will not raise it
+      if (el.getAttribute("data-action") == "keyboard") {
+        if (document.activeElement === gameKeys) gameKeys.blur();
+        else { gameKeys.value = " "; gameKeys.focus(); }
+        return;
+      }
       if (key == "F5") {
         if (menuOpen) ScummVM.closeSaveMenu();
         else if (ScummVM.openSaveMenu) ScummVM.openSaveMenu();
@@ -492,6 +524,51 @@ function assert(condition) {
       // give the keyboard, if there is one, back to the game
       if (e.detail) el.blur();
     });
+  });
+
+  // --- full screen ----------------------------------------------------------
+  // The screen alone, as large as fits (index.html's :fullscreen rules), from
+  // the button by the power switch or Alt+Enter, as in DOSBox. On a touch
+  // screen the game keys go with it. Where the browser cannot (an iPhone),
+  // there is no button.
+  var fsTarget = document.querySelector(".screen-container"),
+      fsButton = document.getElementById("fullscreen-switch"),
+      vkeys = document.querySelector(".vkeys"),
+      vkeysHome = vkeys && vkeys.parentNode, vkeysNext = vkeys && vkeys.nextSibling;
+  function fullscreenElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement || null;
+  }
+  function canFullscreen() {
+    return !!(fsTarget && (fsTarget.requestFullscreen || fsTarget.webkitRequestFullscreen) &&
+              (document.fullscreenEnabled || document.webkitFullscreenEnabled));
+  }
+  ScummVM.toggleFullscreen = function() {
+    var p;
+    if (!canFullscreen()) return;
+    if (fullscreenElement()) p = (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else p = (fsTarget.requestFullscreen || fsTarget.webkitRequestFullscreen).call(fsTarget);
+    if (p && p.catch) p.catch(function() {});
+  };
+  function fullscreenChanged() {
+    var on = fullscreenElement() === fsTarget;
+    root.classList.toggle("is-fullscreen", on);
+    if (fsButton) fsButton.setAttribute("aria-pressed", on ? "true" : "false");
+    if (vkeys) {
+      if (on) fsTarget.appendChild(vkeys);
+      else if (vkeys.parentNode !== vkeysHome) vkeysHome.insertBefore(vkeys, vkeysNext);
+    }
+  }
+  if (fsButton && canFullscreen()) {
+    fsButton.hidden = false;
+    fsButton.addEventListener("click", function() { ScummVM.toggleFullscreen(); });
+  }
+  document.addEventListener("fullscreenchange", fullscreenChanged);
+  document.addEventListener("webkitfullscreenchange", fullscreenChanged);
+  window.document.addEventListener("keydown", function(e) {
+    if (e.altKey && e.key === "Enter" && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      ScummVM.toggleFullscreen();
+    }
   });
 
 }());

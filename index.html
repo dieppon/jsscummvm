@@ -501,28 +501,45 @@
       .dos-tap { animation: none !important; }
     }
 
+    /* full screen: the screen alone, as large as fits at 4:3, on black
+       (two rules: a browser drops a rule with a selector it does not know) */
+    .screen-container:fullscreen {
+      --screen-w: min(100vw, 100vh * 4 / 3);
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+    }
+    .screen-container:-webkit-full-screen {
+      --screen-w: min(100vw, 100vh * 4 / 3);
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+    }
+
     /* screen overlays --------------------------------------------------- */
 
     .scanlines,
     .glare { position: absolute; inset: 0; pointer-events: none; }
 
-    /* a dark line every 3px: one pixel dark, two clear */
+    /* 200 scan lines, one for each row of the game's 320x200 picture, a
+       third of each dark: in percent of the screen's height, so there are
+       200 at any size -- stops along the gradient, not a tile, which the
+       browser would round to whole pixels and so make more or fewer */
     .scanlines {
       background: repeating-linear-gradient(
         to bottom,
-        rgba(0,0,0,.26) 0px, rgba(0,0,0,.26) 1px,
-        rgba(0,0,0,0)   1px, rgba(0,0,0,0)   3px);
-    }
-    /* On a 2x (retina) display, twice as many: a line every 1.5px is still
-       one device pixel dark, two clear, so it stays crisp. On a 1x display
-       half-pixel lines would only blur. */
-    @media (min-resolution: 2dppx) {
-      .scanlines {
-        background: repeating-linear-gradient(
-          to bottom,
-          rgba(0,0,0,.26) 0px,   rgba(0,0,0,.26) 0.5px,
-          rgba(0,0,0,0)   0.5px, rgba(0,0,0,0)   1.5px);
-      }
+        rgba(0,0,0,.26) 0, rgba(0,0,0,.26) calc(100% / 600),
+        rgba(0,0,0,0) calc(100% / 600), rgba(0,0,0,0) calc(100% / 200));
     }
 
     .glare {
@@ -648,6 +665,7 @@
       place-items: center;
       cursor: pointer;
     }
+    .power-switch[hidden] { display: none; }
     .power-switch:active .button { transform: translateY(1px); }
     .power-switch:focus-visible { outline: 2px solid #7d78ff; outline-offset: 3px; }
 
@@ -2328,6 +2346,30 @@
         0 1px 3px #0007;
     }
     .vkey:focus-visible { outline: 2px solid #7d78ff; outline-offset: 2px; }
+    .vkey[aria-pressed="true"] { background: linear-gradient(#dcd5c3, #c9c1ab); }
+    /* what the Keyboard key types into: there, so a phone raises its
+       keyboard, but not to be seen (16px, or iOS zooms in on it) */
+    .game-keys {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      border: 0;
+      opacity: 0;
+      font-size: 16px;
+      pointer-events: none;
+    }
+    /* in full screen on a touch screen the keys come along: under the
+       screen when upright, down the left held sideways */
+    @media (hover: none) and (pointer: coarse) {
+      .screen-container:fullscreen { --screen-w: min(100vw, (100vh - 128px) * 4 / 3); flex-direction: column; gap: 8px; }
+      .screen-container:fullscreen .vkeys { width: min(100vw - 16px, 640px); line-height: normal; }
+    }
+    @media (hover: none) and (pointer: coarse) and (orientation: landscape) {
+      .screen-container:fullscreen { --screen-w: min(100vw - 108px, 100vh * 4 / 3); flex-direction: row; }
+    }
 
     @media (prefers-reduced-motion: reduce) {
       html, .room, .room > *, .room-mid, .room-mid > *, .room-front, .room-front > * { transition: none; }
@@ -2515,6 +2557,14 @@
               </svg>
             </span>
           </button>
+          <button type="button" class="power-switch" id="fullscreen-switch"
+                  aria-label="Full screen" aria-pressed="false" title="Full screen (Alt+Enter)" hidden>
+            <span class="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>
+              </svg>
+            </span>
+          </button>
           <button type="button" class="power-switch" id="crt-power"
                   aria-pressed="false" title="Power">
             <span class="button">
@@ -2554,6 +2604,9 @@
   </div>
 
   <div class="vkeys" role="group" aria-label="Game keys">
+    <button type="button" class="vkey" data-action="keyboard" aria-pressed="false">Keyboard<small>&#x2328;</small></button>
+    <input class="game-keys" id="game-keys" type="text" value=" " aria-label="Type to the game"
+           autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
     <button type="button" class="vkey" data-key="Escape" data-code="Escape">Skip scene<small>Esc</small></button>
     <button type="button" class="vkey" data-key="." data-code="Period">Skip line<small>.</small></button>
     <button type="button" class="vkey" data-key=" " data-code="Space">Pause<small>Space</small></button>
