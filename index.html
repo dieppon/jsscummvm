@@ -107,8 +107,10 @@
       :root { --fit-w: calc((100vw - 40px) * 0.5); }
     }
 
-    /* On a touch screen the game is the point, so the monitor takes as much
-       of the screen as it can: no 640px cap, 8px gutters, and the speakers
+    /* On a phone -- a touch screen under 600px wide, or 500px tall held
+       sideways -- the game is the point, so the monitor takes as much of
+       the screen as it can (a tablet has the room the desktop has, and the
+       full screen button for the game alone): no 640px cap, 8px gutters, and the speakers
        swapped for the monitor's sound button whatever the width (below).
        Held sideways, where the height is what runs out, the heading and
        the stand go too, so the case alone fills it. Measured, the case is
@@ -116,24 +118,31 @@
        heading and gutters above and below it come to about 110px, the
        gutters alone (and a pixel or two of rounding) to 24px. */
     @supports (height: 100dvh) {
-      @media (hover: none) and (pointer: coarse) {
+      @media (hover: none) and (pointer: coarse) and (max-width: 599px),
+             (hover: none) and (pointer: coarse) and (max-height: 500px) {
         :root {
           --screen-w: max(200px, min(calc((100vw - 16px) / 1.286), calc((100dvh - 110px) / 1.49)));
         }
       }
-      @media (hover: none) and (pointer: coarse) and (orientation: landscape) {
+      @media (hover: none) and (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
         :root {
           --screen-w: max(200px, min(calc((100vw - 16px) / 1.286), calc((100dvh - 24px) / 1.091)));
         }
       }
       /* while a game runs, room for its keys: a row or two under the
          monitor upright, a 100px column down the left held sideways */
-      @media (hover: none) and (pointer: coarse) and (orientation: portrait) {
+      @media (hover: none) and (pointer: coarse) and (orientation: portrait) and (max-width: 599px) {
         :root.has-game {
           --screen-w: max(200px, min(calc((100vw - 16px) / 1.286), calc((100dvh - 230px) / 1.49)));
         }
       }
-      @media (hover: none) and (pointer: coarse) and (orientation: landscape) {
+      /* a tablet upright: the desktop's size, less a row or two of keys */
+      @media (hover: none) and (pointer: coarse) and (orientation: portrait) and (min-width: 600px) {
+        :root.has-game {
+          --screen-w: max(220px, min(640px, var(--fit-w), calc((100dvh - 390px) * 0.669)));
+        }
+      }
+      @media (hover: none) and (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
         :root.has-game {
           --screen-w: max(200px, min(calc((100vw - 216px) / 1.286), calc((100dvh - 24px) / 1.091)));
         }
@@ -163,11 +172,14 @@
 
     /* touch screens: see --screen-w above */
     @media (hover: none) and (pointer: coarse) {
-      body { padding: 8px 8px 12px; gap: 8px; }
       /* taps on the game are clicks, never zooms */
       .crt { touch-action: manipulation; }
     }
-    @media (hover: none) and (pointer: coarse) and (orientation: landscape) {
+    @media (hover: none) and (pointer: coarse) and (max-width: 599px),
+           (hover: none) and (pointer: coarse) and (max-height: 500px) {
+      body { padding: 8px 8px 12px; gap: 8px; }
+    }
+    @media (hover: none) and (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
       /* (more specific than the parts' own display, further down) */
       body > .masthead,
       .crt > .monitor-base,
@@ -504,7 +516,10 @@
     /* full screen: the screen alone, as large as fits at 4:3, on black
        (two rules: a browser drops a rule with a selector it does not know) */
     .screen-container:fullscreen {
-      --screen-w: min(100vw, 100vh * 4 / 3);
+      /* measured on the full-screen box itself (container units), not the
+         viewport, which on an iPad is not the space full screen gives */
+      container-type: size;
+      --screen-w: min(100cqw, 100cqh * 4 / 3);
       width: 100%;
       height: 100%;
       display: flex;
@@ -515,7 +530,10 @@
       box-shadow: none;
     }
     .screen-container:-webkit-full-screen {
-      --screen-w: min(100vw, 100vh * 4 / 3);
+      /* measured on the full-screen box itself (container units), not the
+         viewport, which on an iPad is not the space full screen gives */
+      container-type: size;
+      --screen-w: min(100cqw, 100cqh * 4 / 3);
       width: 100%;
       height: 100%;
       display: flex;
@@ -1079,7 +1097,7 @@
       transition: opacity .35s ease, display .35s allow-discrete;
     }
     .sound-switch { display: none; opacity: 0; }
-    @media (max-width: 899px), (hover: none) and (pointer: coarse) {
+    @media (max-width: 899px), (hover: none) and (pointer: coarse) and (max-height: 500px) {
       .speaker { display: none; opacity: 0; }
       .sound-switch { display: grid; opacity: 1; }
     }
@@ -2364,13 +2382,17 @@
     /* in full screen on a touch screen the keys come along: under the
        screen when upright, down the left held sideways */
     @media (hover: none) and (pointer: coarse) {
-      .screen-container:fullscreen { --screen-w: min(100vw, (100vh - 128px) * 4 / 3); flex-direction: column; gap: 8px; }
-      .screen-container:fullscreen .vkeys { width: min(100vw - 16px, 640px); line-height: normal; }
+      .screen-container:fullscreen { --screen-w: min(100cqw, (100cqh - 128px) * 4 / 3); flex-direction: column; gap: 8px; }
+      .screen-container:-webkit-full-screen { --screen-w: min(100cqw, (100cqh - 128px) * 4 / 3); flex-direction: column; gap: 8px; }
+      .screen-container:fullscreen .vkeys { width: min(100cqw - 16px, 640px); line-height: normal; }
+      .screen-container:-webkit-full-screen .vkeys { width: min(100cqw - 16px, 640px); line-height: normal; }
     }
     /* sideways, a column of their own beside the screen -- not over it */
     @media (hover: none) and (pointer: coarse) and (orientation: landscape) {
-      .screen-container:fullscreen { --screen-w: min(100vw - 108px, 100vh * 4 / 3); flex-direction: row-reverse; }
+      .screen-container:fullscreen { --screen-w: min(100cqw - 108px, 100cqh * 4 / 3); flex-direction: row-reverse; }
+      .screen-container:-webkit-full-screen { --screen-w: min(100cqw - 108px, 100cqh * 4 / 3); flex-direction: row-reverse; }
       .screen-container:fullscreen .vkeys { position: static; transform: none; width: 84px; flex: none; }
+      .screen-container:-webkit-full-screen .vkeys { position: static; transform: none; width: 84px; flex: none; }
     }
 
     @media (prefers-reduced-motion: reduce) {
