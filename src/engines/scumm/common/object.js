@@ -37,10 +37,24 @@
     return obj < this._nums['actors'];
   };
 
+  // object.cpp getClass/putClass: the games before v5 number four of the
+  // classes the engine asks about differently
+  s.oldClass = function(cls) {
+    if (this._version > 4) return cls;
+    switch (cls) {
+      case 32: return 24;   // untouchable
+      case 31: return 23;   // player
+      case 30: return 19;   // x flip
+      case 29: return 18;   // y flip
+    }
+    return cls;
+  };
+
   s.getClass = function(obj, cls) {
     var t = this;
     cls &= 0x7F;
     if (cls < 1 || cls > 32) return false;
+    cls = t.oldClass(cls);
     return (t._classData[obj] & (1 << (cls - 1))) != 0;
   };
 
@@ -277,8 +291,12 @@
     var t = this;
     cls &= 0x7F;
     if (cls < 1 || cls > 32) return;
+    cls = t.oldClass(cls);
     if (set) t._classData[obj] |= (1 << (cls - 1));
     else t._classData[obj] &= ~(1 << (cls - 1));
+    // up to v4 an actor ignores boxes, or is always clipped, by its class
+    if (t._version <= 4 && obj >= 1 && obj < t._actors.length && t._actors[obj])
+      t._actors[obj].classChanged(cls, !!set);
   };
 
   s.findInventory = function(owner, idx) {
