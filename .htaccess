@@ -1,0 +1,7 @@
+# Apache, where the page is worked on: ask the server every time whether a
+# file has changed, instead of guessing from its age. An unchanged file
+# costs a "not modified" answer. GitHub Pages does not read this; there the
+# ?v= on each script's address does the job (hooks/pre-commit).
+<IfModule mod_headers.c>
+  Header set Cache-Control "no-cache"
+</IfModule>

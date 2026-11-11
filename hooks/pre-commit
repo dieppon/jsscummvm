@@ -1,0 +1,32 @@
+#!/usr/bin/perl
+# Stamps each of the page's own scripts in index.html with ?v=<the start of
+# its git hash as staged>, so a browser fetches a script again when it has
+# changed and only then. Set up once in a clone:
+#   chmod +x hooks/pre-commit && git config core.hooksPath hooks
+use strict;
+use warnings;
+
+my $page = "index.html";
+open(my $in, "<", $page) or exit 0;
+my $html = do { local $/; <$in> };
+close($in);
+
+my $stamp = sub {
+  my ($path) = @_;
+  my $staged = `git ls-files -s -- "$path"`;
+  return $staged =~ /^\d+ ([0-9a-f]{8})/ ? "$path?v=$1" : $path;
+};
+(my $new = $html) =~ s{(<script\b[^>]*\bsrc=")(src/[^"?]+)(?:\?v=[0-9a-f]*)?(")}{$1 . $stamp->($2) . $3}ge;
+exit 0 if $new eq $html;
+
+# changes to the page that are not part of this commit would go in with it
+my $unstaged = system("git diff --quiet -- $page") != 0;
+open(my $out, ">", $page) or die "pre-commit: cannot write $page\n";
+print $out $new;
+close($out);
+if ($unstaged) {
+  print STDERR "pre-commit: $page has the scripts' new versions, and changes of yours that are not staged.\n",
+               "Stage what should go in, and commit again.\n";
+  exit 1;
+}
+system("git add -- $page") == 0 or exit 1;
