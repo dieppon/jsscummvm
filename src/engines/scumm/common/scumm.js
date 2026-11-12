@@ -86,6 +86,7 @@ var NUM_SENTENCE = 6;
     _gdi: null,
     _gfx: {ENCD: 0, EXCD:0, EPAL:0, CLUT:0, PALS:0},
     _drawObjectQue: [],
+    _blastObjectQueue: [],
     _debugMode: 0,
     _debug: false,
     _screenStartStrip: 0,

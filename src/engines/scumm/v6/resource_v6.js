@@ -64,6 +64,9 @@
       v.timedate_hour = 125;
       v.timedate_minute = 126;
       delete v.nosubtitles;
+      // v6 has no variable for the lights: they are always on, and Sam &
+      // Max keeps something else in what was their place
+      delete v.current_lights;
       if (this._game == "samnmax") {
         v.v6_soundmode = 9;
         v.charset_mask = 123;

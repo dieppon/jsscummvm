@@ -691,6 +691,10 @@
     ctx.fillStyle = "black";
     ctx.fillRect(0,0,width,height);
 
+    // gfx.cpp ScummEngine_v6::drawDirtyScreenParts: v6's blast objects go
+    // over the finished room for this frame only
+    if(t.drawBlastObjects) t.drawBlastObjects();
+
     // The verb screen holds the image verbs -- inventory icons and arrows
     t.drawImageVerbs();
     vs = t._virtscreens[2];
@@ -708,6 +712,8 @@
     t.renderTexts();
 
     t.animateCursor();
+
+    if(t.removeBlastObjects) t.removeBlastObjects();
 
     // a room transition takes the finished frame and shows it itself
     if(t.finishFrameEffects()) return;
@@ -935,6 +941,7 @@
 
   s.clearDrawQueues = function() {
     this.clearDrawObjectQueue();
+    this._blastObjectQueue = [];
   };
 
   s.processDrawQueue = function() {

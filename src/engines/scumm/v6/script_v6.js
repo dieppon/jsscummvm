@@ -1660,7 +1660,7 @@
           s.freezeScripts(0x80);
           break;
         case 119:
-          log("o6_kernelSetFunctions: enqueueObject (blast object) not supported");
+          s.enqueueObject(args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], 0);
           break;
         case 120:
           s.swapPalColors(args[1], args[2]);
