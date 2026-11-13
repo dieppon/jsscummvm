@@ -120,9 +120,18 @@
 
   // --- intensity, shadow and palette fades ------------------------------------
 
-  // The room's own palette, as loaded, entry i
-  s.roomPaletteEntry = function(i) {
-    var clut = this._gfx && this._gfx["CLUT"];
+  // The room's own palette, as loaded: its CLUT, or in SCUMM 6 the one of
+  // its PALS that setCurrentPalette chose (getPalettePtr)
+  s.roomPalette = function() {
+    var t = this, g = t._gfx;
+    if (!g) return null;
+    if (g.CLUT) return g.CLUT;
+    return g.PALS ? t.getPalettePtr(t._curPalIndex, t._roomResource) : null;
+  };
+
+  // entry i of that palette; pass `pal` when reading many entries
+  s.roomPaletteEntry = function(i, pal) {
+    var clut = pal === undefined ? this.roomPalette() : pal;
     if (!clut) return [0, 0, 0];
     return [clut.readByteAt(8 + i * 3), clut.readByteAt(8 + i * 3 + 1), clut.readByteAt(8 + i * 3 + 2)];
   };
@@ -130,10 +139,11 @@
   // darkenPalette: entries scaled from the room's palette; SCUMM 5 keeps
   // them below 252, the values that mean "keep" in a room palette
   s.darkenPalette = function(redScale, greenScale, blueScale, startColor, endColor) {
-    var t = this, max = 252, j, c, scale = [redScale, greenScale, blueScale], k, v;
+    var t = this, max = 252, j, c, scale = [redScale, greenScale, blueScale], k, v, pal;
     if (startColor > endColor) return;
+    pal = t.roomPalette();
     for (j = startColor; j <= endColor && j < 256; j++) {
-      c = t.roomPaletteEntry(j);
+      c = t.roomPaletteEntry(j, pal);
       for (k = 0; k < 3; k++) {
         v = Math.floor(c[k] * scale[k] / 0xFF);
         if (v > max) v = max;
@@ -147,16 +157,16 @@
   // startColor..endColor to its scaled-down self -- what an actor's shadow
   // pixel (costume colour 13) turns the colour under it into
   s.setShadowPalette = function(redScale, greenScale, blueScale, startColor, endColor, start, end) {
-    var t = this, i, j, p, q, r, g, b, best, bestsum, sum;
+    var t = this, i, j, p, q, r, g, b, best, bestsum, sum, pal = t.roomPalette();
     for (i = start; i < end; i++) {
-      p = t.roomPaletteEntry(i);
+      p = t.roomPaletteEntry(i, pal);
       r = ((p[0] >> 2) * redScale) >> 8;
       g = ((p[1] >> 2) * greenScale) >> 8;
       b = ((p[2] >> 2) * blueScale) >> 8;
       best = 0;
       bestsum = 32000;
       for (j = startColor; j <= endColor; j++) {
-        q = t.roomPaletteEntry(j);
+        q = t.roomPaletteEntry(j, pal);
         sum = Math.abs((q[0] >> 2) - r) + Math.abs((q[1] >> 2) - g) + Math.abs((q[2] >> 2) - b);
         if (sum < bestsum) {
           bestsum = sum;

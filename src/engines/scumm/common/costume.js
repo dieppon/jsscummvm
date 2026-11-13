@@ -1241,7 +1241,19 @@
       } else {
         codec.mask = 15; codec.shr = 4;
       }
-      use_scaling = (t.scaleX != 0xFF) || (t.scaleY != 0xFF);
+      // costume.cpp paintCelByleRLE: SCUMM 6's formats 0x60/0x61 (Sam & Max's
+      // intro) start each picture with two bytes, limb and frame, that
+      // unless both are 0xFF borrow the pixels of that other picture
+      if(t.loader.format == 0x60 || t.loader.format == 0x61) {
+        ex1 = t.srcptr.readUI8();
+        ex2 = t.srcptr.readUI8();
+        if(ex1 != 0xFF || ex2 != 0xFF) {
+          var base = t.loader.baseptr.newRelativeStream();
+          ex1 = base.newRelativeStream(t.loader.frameOffsets + ex1 * 2).readUI16();
+          t.srcptr = base.newRelativeStream(base.newRelativeStream(ex1 + ex2 * 2).readUI16() + 14);
+        }
+      }
+      use_scaling =(t.scaleX != 0xFF) || (t.scaleY != 0xFF);
       codec.x = t.actorX;
       codec.y = t.actorY;
 
