@@ -130,7 +130,8 @@
     return t._imuse;
   };
 
-  // An ADL resource: hand iMUSE its bytes (the MDhd header and the MIDI)
+  // An ADL resource (or Sam & Max's MIDI one): hand iMUSE its bytes, from
+  // the tag on -- the MDhd header and the MIDI file
   s.playADL = function(id, chunk) {
     var t = this, imuse = t.initMusic(), data, i;
     if (!imuse) return false;
@@ -143,7 +144,8 @@
   // sets off) starts the tune there and then, not on the next queue flush
   s.startMusicNow = function(id) {
     var t = this, chunk = t.getSoundChunk(id);
-    if (!chunk || chunk.tag != ScummVM.system.MKID_BE("ADL ")) return false;
+    if (!chunk || (chunk.tag != ScummVM.system.MKID_BE("ADL ") && chunk.tag != ScummVM.system.MKID_BE("MIDI")))
+      return false;
     return t.playADL(id, chunk);
   };
 
@@ -207,7 +209,12 @@
     r.readUI32(true);
     if (tag != MKID_BE("SOUN")) return {tag: tag, stream: r.seek(0, true), offset: 0};
 
-    if (r.readUI32(true) != MKID_BE("SOU "))
+    cTag = r.readUI32(true);
+    // Sam & Max: a General MIDI tune, all iMUSE's (readSoundResource keeps
+    // the MIDI block itself)
+    if (cTag == MKID_BE("MIDI"))
+      return {tag: cTag, stream: r, offset: 8, size: r.readUI32(true) + 8};
+    if (cTag != MKID_BE("SOU "))
       return {tag: tag, stream: r.seek(0, true), offset: 0};   // CD stub
 
     total = r.readUI32(true);
@@ -239,7 +246,7 @@
         if (id == t._currentCDSound && t.pollCD()) return;
         t.playCDTrackFromSoundID(id);
       }
-    } else if (chunk.tag == MKID_BE("ADL ")) {
+    } else if (chunk.tag == MKID_BE("ADL ") || chunk.tag == MKID_BE("MIDI")) {
       t.playADL(id, chunk);
     } else if (!t._soundsWarned[id]) {
       t._soundsWarned[id] = true;

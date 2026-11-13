@@ -14,9 +14,15 @@
  * ask how far a tune has got (the beat), set hooks the tune then jumps or
  * changes on, loop sections, fade volume and speed, and queue commands
  * to run when a tune reaches a marker. All of that is here, from
- * IMuseInternal::doCommand_internal and the Player. Still left out:
- * percussion, the MT-32/GM paths, and dynamic channel reallocation by
- * priority.
+ * IMuseInternal::doCommand_internal and the Player.
+ *
+ * Sam & Max (ScummVM's "new system") has General MIDI tunes only. Like
+ * ScummVM with an AdLib card, they play through the AdLib driver: a
+ * program change picks one of its GM instruments, channel 10 is the
+ * percussion. Its scripts set triggers -- a command to run when a tune
+ * reaches a marker -- ask which measure a tune has reached, and defer
+ * commands by a time. Still left out: the MT-32 path, and dynamic channel
+ * reallocation by priority.
  */
 (function(){
   var IMUSE_SYSEX_ID = 0x7D;
@@ -61,6 +67,9 @@
       t.detuneEff = player.detune;
       t.pitchbendFactor = 2;
       t.pitchbend = 0;
+      t.volControlSensitivity = 127;
+      // a General MIDI tune's channel 10 is its drums (imuse_part.cpp setup)
+      t.percussion = player.isMIDI && t.chan == 9;
       t.instrument = null;
       t.unassignedInstrument = true;
       t.modwheel = 0;
@@ -87,7 +96,7 @@
     // Has a channel, or gets one if it has an instrument to play with
     clearToTransmit: function() {
       if (this.mc) return true;
-      if (this.instrument) {
+      if (this.instrument && !this.percussion) {
         this.mc = this.se.driver.allocateChannel();
         if (this.mc) this.sendAll();
       }
@@ -104,8 +113,15 @@
       mc.sustain(this.pedal);
       mc.modulationWheel(this.modwheel);
       mc.panPosition(this.panEff + 0x40);
-      if (this.instrument) mc.sysEx_customInstrument(MKTAG_ADL, this.instrument);
+      this.sendInstrument();
       mc.priority(this.priEff);
+    },
+    // Instrument::send: a GM program number, or the bytes of an AdLib one
+    sendInstrument: function() {
+      var ins = this.instrument;
+      if (!this.mc || !ins) return;
+      if (ins.program !== undefined) this.mc.programChange(ins.program);
+      else this.mc.sysEx_customInstrument(MKTAG_ADL, ins);
     },
     set_onoff: function(on) {
       if (this.on != on) {
@@ -123,8 +139,15 @@
       this.sendVolume();
     },
     sendVolume: function() {
-      this.volEff = ((this.vol + 1) * this.player.volEff) >> 7;
+      var vol = (this.vol + 1) * this.player.volEff;
+      if (this.se.newSystem) vol = (vol * (this.volControlSensitivity + 1)) >> 7;
+      this.volEff = vol >> 7;
       if (this.mc) this.mc.volume(this.volEff);
+    },
+    setVolControlSensitivity: function(value) {
+      if (value > 127) return;
+      this.volControlSensitivity = value;
+      this.sendVolume();
     },
     set_pan: function(pan) {
       this.pan = pan;
@@ -138,7 +161,8 @@
     },
     set_detune: function(detune) {
       this.detune = detune;
-      this.detuneEff = clamp(detune + this.player.detune, -128, 127);
+      // Sam & Max detunes only by its parameter fades, on the player
+      this.detuneEff = this.se.newSystem ? this.player.detune : clamp(detune + this.player.detune, -128, 127);
       if (this.mc) this.mc.detune(this.detuneEff);
     },
     pitchBend: function(value) {
@@ -161,29 +185,40 @@
     },
     set_instrument: function(bytes) {
       this.instrument = bytes;
-      if (this.clearToTransmit()) this.mc.sysEx_customInstrument(MKTAG_ADL, bytes);
+      if (this.clearToTransmit()) this.sendInstrument();
     },
+    // a General MIDI program (imuse_part.cpp programChange)
     programChange: function(value) {
-      this.load_global_instrument(value);
+      this.instrument = {program: value};
+      if (this.clearToTransmit()) this.sendInstrument();
     },
     load_global_instrument: function(slot) {
       this.instrument = this.se.copyGlobalInstrument(slot);
-      if (this.clearToTransmit()) this.mc.sysEx_customInstrument(MKTAG_ADL, this.instrument);
+      if (this.clearToTransmit()) this.sendInstrument();
     },
     allNotesOff: function() {
       if (this.mc) this.mc.allNotesOff();
     },
     noteOn: function(note, velocity) {
+      var mc;
       if (!this.on) return;
-      if (this.unassignedInstrument) {
+      if (this.unassignedInstrument && !this.percussion) {
         this.unassignedInstrument = false;
         if (!this.instrument) return;
       }
       if (this.mc && this.instrument) this.mc.noteOn(note, velocity);
+      else if (this.percussion) {
+        mc = this.se.driver.getPercussionChannel();
+        if (!mc) return;
+        mc.volume(this.volEff);
+        mc.noteOn(note, velocity);
+      }
     },
     noteOff: function(note) {
+      var mc;
       if (!this.on) return;
       if (this.mc) this.mc.noteOff(note);
+      else if (this.percussion && (mc = this.se.driver.getPercussionChannel())) mc.noteOff(note);
     }
   };
 
@@ -203,6 +238,10 @@
       t.id = id;
       t.active = true;
       t.data = data;
+      // imuse.cpp isMIDI: General MIDI ('MIDI', Sam & Max; 'GMD ') or Roland
+      // data, whose program changes name GM instruments
+      size = be32(data, 0);
+      t.isMIDI = size == 0x4D494449 || size == 0x474D4420 || size == 0x524F4C20;
       t.parts = [];
       t.scanning = false;
       t.noteOffset = 0;
@@ -218,14 +257,14 @@
       t.loopToTick = 0;
       t.loopFromTick = 0;
 
-      // loadStartParameters
-      t.priority = 0x80;
+      // loadStartParameters; the new system centres its speed on 64
+      t.priority = t.se.newSystem ? 0x40 : 0x80;
       t.volume = 0x7F;
       t.volEff = 127;
       t.pan = 0;
       t.transpose = 0;
       t.detune = 0;
-      t.speed = 128;
+      t.speed = t.se.newSystem ? 64 : 128;
       if (mdhd >= 0) {
         size = be32(data, mdhd + 4);
         p = mdhd + 8;
@@ -261,12 +300,15 @@
       return true;
     },
     clear: function() {
+      var id = this.id;
       if (!this.active) return;
       while (this.parts.length) this.parts[0].uninit();
+      // a stopped tune sets off every trigger still waiting on it
+      this.se.fireAllTriggers(id);
       this.active = false;
       this.id = 0;
       this.noteOffset = 0;
-      this.speed = 128;
+      this.speed = this.se.newSystem ? 64 : 128;
     },
 
     // --- what the scripts can ask and set (imuse_player.cpp) -----------
@@ -275,9 +317,16 @@
     getTick: function() { return this.playTick; },
     getBeatIndex: function() { return Math.floor(this.playTick / TICKS_PER_BEAT) + 1; },
 
+    // the old system's speed is 128 for as written, the new one's 64
     setSpeed: function(speed) {
-      this.speed = speed & 0xFF;
-      this.timerRate = (this.se.driver.getBaseTempo() * this.speed) >> 7;
+      var shift = 7;
+      speed &= 0xFF;
+      if (this.se.newSystem) {
+        shift = 6;
+        if (speed > 127) return;
+      }
+      this.speed = speed;
+      this.timerRate = (this.se.driver.getBaseTempo() * this.speed) >> shift;
     },
     setVolume: function(vol) {
       var i;
@@ -759,14 +808,15 @@
             case 7: part.volume(p2); break;
             case 10: part.set_pan(p2 - 0x40); break;
             case 16: part.pitchBendFactor(p2); break;
-            case 17: part.set_detune(p2 - 0x40); break;
-            case 18: part.set_pri(p2 - 0x40); break;
+            case 17: if (!t.se.newSystem) part.set_detune(p2 - 0x40); break;   // else polyphony
+            case 18: part.set_pri(t.se.newSystem ? p2 : p2 - 0x40); break;
             case 64: part.sustain(p2 != 0); break;
             case 123: part.allNotesOff(); break;
           }
         break;
         case 0xC:
-          if (p1 < 32) t.getPart(chan).load_global_instrument(p1);
+          if (t.isMIDI) { if (p1 < 128) t.getPart(chan).programChange(p1); }
+          else if (p1 < 32) t.getPart(chan).load_global_instrument(p1);
         break;
         case 0xE:
           t.getPart(chan).pitchBend(((p2 << 7) | p1) - 0x2000);
@@ -781,6 +831,19 @@
       pos++;
       len -= 2;
       code = d[pos++];
+      // sysex_samnmax.cpp: Sam & Max's own two, the rest as every game's
+      if (t.se.newSystem) {
+        if (code == 0) {          // marker: a trigger set on it fires
+          t.se.markerTrigger(t, d[pos]);
+          return;
+        }
+        if (code == 1) {          // jump, if the hook asks for it
+          if (!t.scanning)
+            t.maybeJump(d[pos], d[pos + 1] - 1, (((d[pos + 2] << 8) | d[pos + 3]) - 1) * 4 + d[pos + 4],
+                        ((d[pos + 5] * TICKS_PER_BEAT) >> 2) + d[pos + 6]);
+          return;
+        }
+      }
       switch (code) {
         case 0:    // allocate a part
           part = t.getPart(d[pos] & 0x0F);
@@ -884,6 +947,13 @@
     t.queue = [];
     for (i = 0; i < QUEUE_SIZE; i++) t.queue.push([0, 0, 0, 0, 0, 0, 0, 0]);
     t.clearQueue();
+    // Sam & Max: ImSetTrigger's triggers, and commands deferred by a time
+    t.newSystem = engine._game == "samnmax";
+    t.triggers = [];
+    for (i = 0; i < 16; i++) t.triggers.push({sound: 0, id: 0, expire: 0, command: [0, 0, 0, 0, 0, 0, 0, 0]});
+    t.triggerIndex = 0;
+    t.deferred = [];
+    for (i = 0; i < 4; i++) t.deferred.push({timeLeft: 0, a: [0, 0, 0, 0, 0, 0]});
     driver.setTimerCallback(function() { t.onTimer(); });
   };
 
@@ -919,7 +989,17 @@
     // two pairs of tunes that a quick player can leave playing together
     // (ScummVM's workarounds for bug #1410).
     startSound: function(id, data) {
-      var t = this, p;
+      var t = this, p, i, tr;
+      // not a tune a trigger is waiting to start, while the tune with
+      // that trigger plays
+      for (i = 0; i < t.triggers.length; i++) {
+        tr = t.triggers[i];
+        if (tr.sound && tr.id && tr.command[0] == 8 && tr.command[1] == id && t.getSoundStatus(tr.sound, true))
+          return false;
+      }
+      // ScummVM's workaround at the Dino Bungie Memorial: tune 81's trigger
+      // would bring 80 back to full volume over 82
+      if (t.newSystem && id == 82 && t.getSoundStatus(81, false)) t.clearTrigger(81, 1);
       if (t.isMI2()) {
         if (id == 107 && t.getSoundStatus(100) == 1) return false;
         if (id == 100 && t.getSoundStatus(107) == 1) t.stopSound(107);
@@ -1044,9 +1124,101 @@
       }
     },
 
+    // --- Sam & Max's triggers (imuse.cpp ImSetTrigger and friends) -------
+    // A trigger: when tune `sound` reaches marker `id`, run `command`. A
+    // new one replaces a match, else takes a free slot, else the oldest.
+    setTrigger: function(sound, id, cmd) {
+      var t = this, i, tr, oldest = null, oldestAge = 0, age;
+      for (i = 0; i < t.triggers.length; i++) {
+        tr = t.triggers[i];
+        if (!tr.id) break;
+        if (tr.id == id && tr.sound == sound && tr.command[0] == cmd[0]) break;
+        age = (t.triggerIndex - tr.expire) & 0xFFFF;
+        if (!oldest || oldestAge < age) { oldest = tr; oldestAge = age; }
+      }
+      if (i == t.triggers.length) {
+        if (!oldest) return -1;
+        tr = oldest;
+      }
+      tr.id = id;
+      tr.sound = sound;
+      t.triggerIndex = (t.triggerIndex + 1) & 0xFFFF;
+      tr.expire = t.triggerIndex;
+      for (i = 0; i < 8; i++) tr.command[i] = cmd[i] || 0;
+      // a trigger to start a tune stops it if it is playing already
+      if (tr.command[0] == 8 && t.getSoundStatus(tr.command[1], true) && t.getSoundStatus(sound, true))
+        t.stopSound(tr.command[1]);
+      return 0;
+    },
+    clearTrigger: function(sound, id) {
+      var t = this, i, tr, count = 0;
+      for (i = 0; i < t.triggers.length; i++) {
+        tr = t.triggers[i];
+        if ((sound == -1 || tr.sound == sound) && tr.id && (id == -1 || tr.id == id)) {
+          tr.sound = tr.id = 0;
+          count++;
+        }
+      }
+      return count ? 0 : -1;
+    },
+    countTriggers: function(sound, id) {
+      var t = this, i, tr, count = 0;
+      for (i = 0; i < t.triggers.length; i++) {
+        tr = t.triggers[i];
+        if (tr.sound == sound && tr.id && (id == -1 || tr.id == id)) count++;
+      }
+      return count;
+    },
+    // sysex_samnmax.cpp: a tune reached marker `id`
+    markerTrigger: function(player, id) {
+      var t = this, i, tr;
+      for (i = 0; i < t.triggers.length; i++) {
+        tr = t.triggers[i];
+        if (tr.sound == player.id && tr.id == id) {
+          tr.sound = tr.id = 0;
+          t.doCommand(tr.command.slice());
+          break;
+        }
+      }
+    },
+    fireAllTriggers: function(sound) {
+      var t = this, i, tr;
+      if (!sound) return;
+      for (i = 0; i < t.triggers.length; i++) {
+        tr = t.triggers[i];
+        if (tr.sound == sound) {
+          tr.sound = tr.id = 0;
+          t.doCommand(tr.command.slice());
+        }
+      }
+    },
+    // A command to run in `time` hundredths of a second
+    addDeferredCommand: function(time, a) {
+      var i, d;
+      for (i = 0; i < this.deferred.length; i++) {
+        d = this.deferred[i];
+        if (d.timeLeft) continue;
+        d.timeLeft = time * 10000;
+        d.a = a.slice(0, 6);
+        return;
+      }
+    },
+    handleDeferredCommands: function() {
+      var i, d, advance = this.driver.getBaseTempo();
+      for (i = 0; i < this.deferred.length; i++) {
+        d = this.deferred[i];
+        if (!d.timeLeft) continue;
+        if (d.timeLeft <= advance) {
+          d.timeLeft = advance;
+          this.doCommand(d.a.concat([0, 0]));
+        }
+        d.timeLeft -= advance;
+      }
+    },
+
     // doCommand_internal: param 0 runs the sound system, param 1 one tune
     doCommand: function(args) {
-      var t = this, a = [], i, cmd, param, player = null, part;
+      var t = this, a = [], i, cmd, param, player = null, part, b;
       for (i = 0; i < 8; i++) a[i] = args[i] || 0;
       cmd = a[0] & 0xFF;
       param = (a[0] >> 8) & 0xFF;
@@ -1057,8 +1229,32 @@
           case 8: return t.engine.startMusicNow(a[1]) ? 0 : -1;
           case 9: return t.stopSound(a[1]);
           case 10: case 11: return t.stopAllSounds();
+          case 12:    // Sam & Max: a tune's volume
+            player = t.findPlayer(a[1]);
+            if (!player || a[3] != 6) return -1;
+            return player.setVolume(a[4]);
           case 13: return t.getSoundStatus(a[1], true);
-          case 16: case 17: case 18: return 0;    // volume channels
+          case 14:    // Sam & Max: fade a tune's volume, detune or speed
+            player = t.findPlayer(a[1]);
+            return player ? player.addParameterFader(a[3], a[4], a[5]) : -1;
+          case 15:    // Sam & Max: the hook a jump marker waits for
+            player = t.findPlayer(a[1]);
+            if (!player) return -1;
+            player.setHook(0, a[3], 0);
+            return 0;
+          case 16: return 0;    // volume channels
+          case 17:
+            if (!t.newSystem) return 0;
+            if (a[4]) {
+              b = [];
+              for (i = 0; i < 16; i++) b.push(args[i] || 0);
+              return t.setTrigger(b[1], b[3], b.slice(4, 12));
+            }
+            return t.clearTrigger(a[1], a[3]);
+          case 18:
+            return t.newSystem ? t.countTriggers(a[1], a[3]) : 0;
+          case 19: return t.clearTrigger(a[1], a[3]);
+          case 20: t.addDeferredCommand(a[1], a.slice(2, 8)); return 0;
           case 2: case 3: return 0;
         }
         return -1;
@@ -1067,18 +1263,40 @@
       if ((1 << cmd) & 0x783FFF) {
         player = t.findPlayer(a[1]);
         if (!player) return -1;
-        if ((1 << cmd) & (1 << 11 | 1 << 22)) {
+        if (t.newSystem && cmd == 5) {
+          if (a[3] < 0 || a[3] > 15) return -1;
+          part = player.getPart(a[3]);
+        } else if ((1 << cmd) & (1 << 11 | 1 << 22)) {
           if (a[2] < 0 || a[2] > 15) return -1;
           part = player.getPart(a[2]);
         }
       }
       switch (cmd) {
-        case 0: case 19: return player.getParam(a[2], a[3]);
-        case 1: player.setPriority(a[2]); return 0;
+        case 0:
+          if (t.newSystem) {    // the measure (4 beats) or the beat a tune is at
+            if (a[3] == 1) return ((player.getBeatIndex() - 1) >> 2) + 1;
+            if (a[3] == 2) return player.getBeatIndex();
+            return -1;
+          }
+          return player.getParam(a[2], a[3]);
+        case 19: return player.getParam(a[2], a[3]);
+        case 1:
+          if (t.newSystem) {    // jump to a track, measure, beat and tick
+            player.jump(a[3] - 1, (a[4] - 1) * 4 + a[5], a[6] + ((a[7] * TICKS_PER_BEAT) >> 2));
+            return 0;
+          }
+          player.setPriority(a[2]);
+          return 0;
         case 2: return player.setVolume(a[2]);
-        case 3: player.setPan(a[2]); return 0;
+        case 3:
+          if (t.newSystem) player.setSpeed(a[3]);
+          else player.setPan(a[2]);
+          return 0;
         case 4: return player.setTranspose(a[2], a[3]);
-        case 5: player.setDetune(a[2]); return 0;
+        case 5:
+          if (t.newSystem) part.setVolControlSensitivity(a[4]);
+          else player.setDetune(a[2]);
+          return 0;
         case 6:
           // ScummVM's workaround for bug #2242: MI2 pauses the flourishes
           // as Rapp rises from his ashes, and can unpause them first
@@ -1104,6 +1322,7 @@
 
     onTimer: function() {
       var i, live = [];
+      this.handleDeferredCommands();
       for (i = 0; i < this.players.length; i++) {
         if (this.players[i].active) this.players[i].onTimer();
         if (this.players[i].active) live.push(this.players[i]);
