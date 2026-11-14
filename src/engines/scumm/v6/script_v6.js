@@ -363,18 +363,99 @@
     }
   };
 
-  // cursor.cpp. The engine draws its own cross-hair; an object's image as
-  // the cursor (ScummEngine_v6::setCursorFromImg) is not drawn yet, only
-  // remembered, as are the hotspot and transparent colour.
-  s.setCursorFromImg = function(img, room, imgindex) {
-    this._cursorImg = {img: img, room: room, imgindex: imgindex};
-    debug(3, "setCursorFromImg(" + img + ", " + room + ", " + imgindex + ") not drawn");
+  // cursor.cpp: v6 games make their cursor from an object's image, or
+  // grab it off the screen. _grabbedCursor holds its pixels as colour
+  // numbers, 255 being transparent; drawCursorTo (gfx.js) shows it in the
+  // current palette.
+
+  // object.cpp findObjectInRoom: an object's image (OBIM) and its size in
+  // pixels (CDHD), from this room if it is here, else from its own room
+  s.findObjectImageInRoom = function(object, room) {
+    var t = this, idx = t.getObjectIndex(object), roomptr, sp, cdhd, w = -1, h = 0, obim = null;
+    if (idx != -1) {
+      return {obim: t.getOBIMFromObjectData(t._objs[idx]), w: t._objs[idx].width, h: t._objs[idx].height};
+    }
+    t.ensureResourceLoaded("room", room);
+    roomptr = t.getResourceAddress("room", room);
+    if (!roomptr) return null;
+    sp = roomptr.newAbsoluteStream(8);
+    while (sp.findNext(MKID_BE('OBCD'))) {
+      cdhd = t.findResourceData(MKID_BE('CDHD'), sp.newRelativeStream(-8));
+      if (cdhd.readUI16() == object) {
+        cdhd.readUI16(); cdhd.readUI16();   // x, y
+        w = cdhd.readUI16();
+        h = cdhd.readUI16();
+        break;
+      }
+    }
+    sp = roomptr.newAbsoluteStream(8);
+    while (sp.findNext(MKID_BE('OBIM'))) {
+      if (t.getObjectIdFromOBIM(sp) == object) { obim = sp.newRelativeStream(-8); break; }
+    }
+    if (w < 0 || !obim) return null;
+    return {obim: obim, w: w, h: h};
   };
+
+  // ScummEngine_v6::setCursorFromImg: image `imgindex` of object `img` --
+  // a BOMP -- with the image's first hotspot as the cursor's
+  s.setCursorFromImg = function(img, room, imgindex) {
+    var t = this, fo, imhd, data, bomp, w, h, x, y, pos, line;
+    // (v6 keeps no table of objects' rooms: the room the game is in)
+    if (room == -1 || room == 0xFFFF) room = t._roomResource;
+    fo = t.findObjectImageInRoom(img, room);
+    if (!fo) { debug(0, "setCursorFromImg: object " + img + " not found in room " + room); return; }
+    imhd = t.findResourceData(MKID_BE('IMHD'), fo.obim);
+    if (imhd) {
+      imhd.seek(18);   // ImageHeader.old: the hotspots follow 18 bytes in
+      t.setCursorHotspot(imhd.readSI16(), imhd.readSI16());
+    }
+    w = (fo.w >> 3) * 8;
+    h = (fo.h >> 3) * 8;
+    data = t.getObjectImage(fo.obim, imgindex);
+    bomp = data && t.findResourceData(MKID_BE('BOMP'), data);
+    if (!bomp || !w || !h) {
+      debug(0, "setCursorFromImg(" + img + ", " + room + ", " + imgindex + "): not a BOMP image");
+      return;
+    }
+    // useBompCursor: past the BOMP's own 10-byte header, a line at a time
+    t._grabbedCursor = new Uint8Array(w * h);
+    pos = bomp.offset + 10;
+    line = new Uint8Array(w + 8);
+    for (y = 0; y < h; y++) {
+      t.bompDecodeLine(line, bomp, pos + 2, w);
+      pos += (bomp.readByteAt(pos) | (bomp.readByteAt(pos + 1) << 8)) + 2;
+      for (x = 0; x < w; x++) t._grabbedCursor[y * w + x] = line[x];
+    }
+    t._cursorWidth = w;
+    t._cursorHeight = h;
+    t._cursorAnimate = 0;
+  };
+
+  // ScummEngine_v6::grabCursor: a piece of the screen as it is
+  s.grabCursor = function(x, y, w, h) {
+    var t = this, vs = t._virtscreens[0], buf = vs.pixels.buffer, base = vs.pixels.offset + vs.xstart,
+        i, j, v;
+    y -= vs.topline;
+    if (w <= 0 || h <= 0 || y < 0) return;
+    t._grabbedCursor = new Uint8Array(w * h);
+    for (j = 0; j < h; j++)
+      for (i = 0; i < w; i++) {
+        v = buf[base + (y + j) * vs.pitch + x + i];
+        t._grabbedCursor[j * w + i] = typeof v == "string" ? v.charCodeAt(0) : (v | 0);
+      }
+    t._cursorWidth = w;
+    t._cursorHeight = h;
+  };
+
   s.setCursorHotspot = function(x, y) {
     this._cursorHotspot = {x: x, y: y};
   };
+  // the colour that is see-through in the cursor
   s.setCursorTransparency = function(a) {
-    this._cursorTransparency = a;
+    var c = this._grabbedCursor, i;
+    if (!c) return;
+    for (i = 0; i < c.length; i++)
+      if (c[i] == (a & 0xFF)) c[i] = 0xFF;
   };
 
   /* --- v6's own versions of shared engine functions ------------------------ */
@@ -1608,7 +1689,7 @@
         case 3:
           break;   // dummy
         case 4:
-          log("o6_kernelSetFunctions: grabCursor not supported");
+          s.grabCursor(args[1], args[2], args[3], args[4]);
           break;
         case 5:
           s.fadeOut(args[1]);

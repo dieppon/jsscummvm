@@ -90,6 +90,7 @@
   }
 
   // bomp.cpp bompDecodeLine, into `line` from byte `pos` of the stream
+  s.bompDecodeLine = function(line, src, pos, len) { bompDecodeLine(line, src, pos, len); };
   function bompDecodeLine(line, src, pos, len) {
     var at = 0, code, num, color;
     while (len > 0) {

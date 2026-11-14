@@ -663,7 +663,9 @@
     // SCUMM takes the pointer away during cutscenes; mirror that
     if (t._cursorState <= 0) return false;
 
-    color = CURSOR_COLORS[t.cursorColorIndex()];
+    if (t._grabbedCursor) return t.drawGrabbedCursorTo(ctx, scaleX, scaleY);
+
+    color =CURSOR_COLORS[t.cursorColorIndex()];
     rgb = t._currentPalette[color];
     if (!rgb) return false;
     ctx.fillStyle = "rgb(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + ")";
@@ -681,6 +683,36 @@
                      Math.ceil(scaleX), Math.ceil(scaleY));
       }
     }
+    return true;
+  };
+
+  // A cursor made of colour numbers (v6's setCursorFromImg, grabCursor),
+  // 255 see-through, coloured with the palette as it is now -- so it fades
+  // with the room -- and placed by its hotspot
+  var cursorCanvas = null;
+  s.drawGrabbedCursorTo = function(ctx, scaleX, scaleY) {
+    var t = this, c = t._grabbedCursor, w = t._cursorWidth, h = t._cursorHeight,
+        hot = t._cursorHotspot || {x: 0, y: 0}, cctx, img, i, rgb, smooth;
+    if (!w || !h) return false;
+    if (!cursorCanvas) cursorCanvas = document.createElement("canvas");
+    if (cursorCanvas.width != w) cursorCanvas.width = w;
+    if (cursorCanvas.height != h) cursorCanvas.height = h;
+    cctx = cursorCanvas.getContext("2d");
+    img = cctx.createImageData(w, h);
+    for (i = 0; i < w * h; i++) {
+      if (c[i] == 0xFF) continue;
+      rgb = t._currentPalette[c[i]] || [0, 0, 0];
+      img.data[i * 4] = rgb[0];
+      img.data[i * 4 + 1] = rgb[1];
+      img.data[i * 4 + 2] = rgb[2];
+      img.data[i * 4 + 3] = 255;
+    }
+    cctx.putImageData(img, 0, 0);
+    smooth = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(cursorCanvas, Math.round((t._mouse.x - hot.x) * scaleX), Math.round((t._mouse.y - hot.y) * scaleY),
+                  Math.round(w * scaleX), Math.round(h * scaleY));
+    ctx.imageSmoothingEnabled = smooth;
     return true;
   };
 
