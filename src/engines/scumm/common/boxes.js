@@ -34,35 +34,38 @@
 
   /* --- loading ---------------------------------------------------------- */
 
+  // The walk boxes from a BOXD block's data, and the routing table from a
+  // BOXM's (`size` bytes)
+  s.setBoxData = function(boxd, boxm, size) {
+    var t = this, i, n;
+    t._boxes = [];
+    t._boxMatrix = [];
+    if(boxd) {
+      n = boxd.readUI16();
+      for(i = 0; i < n; i++) {
+        t._boxes[i] = {
+          ulx: boxd.readSI16(), uly: boxd.readSI16(),
+          urx: boxd.readSI16(), ury: boxd.readSI16(),
+          lrx: boxd.readSI16(), lry: boxd.readSI16(),
+          llx: boxd.readSI16(), lly: boxd.readSI16(),
+          mask: boxd.readUI8(), flags: boxd.readUI8(),
+          scale: boxd.readUI16()
+        };
+      }
+    }
+    if(boxm)
+      for(i = 0; i < size; i++)
+        t._boxMatrix[i] = boxm.readUI8();
+  };
+
   s.loadBoxes = function(roomptr) {
     var t = this, ptr, i, n, size, s1, y1, s2, y2,
         MKID_BE = _system.MKID_BE;
 
-    t._boxes = [];
-    t._boxMatrix = [];
     t._scaleSlots = [];
-
-    ptr = t.findResourceData(MKID_BE("BOXD"), roomptr);
-    if(ptr) {
-      n = ptr.readUI16();
-      for(i = 0; i < n; i++) {
-        t._boxes[i] = {
-          ulx: ptr.readSI16(), uly: ptr.readSI16(),
-          urx: ptr.readSI16(), ury: ptr.readSI16(),
-          lrx: ptr.readSI16(), lry: ptr.readSI16(),
-          llx: ptr.readSI16(), lly: ptr.readSI16(),
-          mask: ptr.readUI8(), flags: ptr.readUI8(),
-          scale: ptr.readUI16()
-        };
-      }
-    }
-
-    ptr = t.findResourceData(MKID_BE("BOXM"), roomptr);
-    if(ptr) {
-      size = t.getResourceDataSize(t.findResource(MKID_BE("BOXM"), roomptr));
-      for(i = 0; i < size; i++)
-        t._boxMatrix[i] = ptr.readUI8();
-    }
+    ptr = t.findResource(MKID_BE("BOXM"), roomptr);
+    t.setBoxData(t.findResourceData(MKID_BE("BOXD"), roomptr), t.findResourceData(MKID_BE("BOXM"), roomptr),
+                 ptr ? t.getResourceDataSize(ptr) : 0);
 
     ptr = t.findResourceData(MKID_BE("SCAL"), roomptr);
     if(ptr) {

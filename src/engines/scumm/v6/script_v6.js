@@ -304,6 +304,18 @@
     t.setDirtyColors(b, b);
   };
 
+  // palette.cpp applyGrayscaleToPaletteRange: each colour its average
+  s.applyGrayscaleToPaletteRange = function(min, max) {
+    var t = this, i, c, avg;
+    for (i = min; i <= max; i++) {
+      c = t._currentPalette[i];
+      if (!c) continue;
+      avg = Math.floor((c[0] + c[1] + c[2]) / 3);
+      t._currentPalette[i] = [avg, avg, avg];
+    }
+    t.setDirtyColors(min, max);
+  };
+
   s.copyPalColor = function(dst, src) {
     var t = this, c;
     if (dst < 0 || dst >= 256 || src < 0 || src >= 256) { error("copyPalColor: invalid values, " + dst + ", " + src); return; }
@@ -1735,7 +1747,10 @@
           s.setShadowPalette(args[3], args[4], args[5], args[1], args[2], args[6], args[7]);
           break;
         case 114:
-          error("stub o6_kernelSetFunctions_114()");
+          // Sam & Max's film noir mode: the colours so far go grey, as the
+          // original interpreter did it
+          if (s._game == "samnmax") s.applyGrayscaleToPaletteRange(0, 254);
+          else error("stub o6_kernelSetFunctions_114()");
           break;
         case 117:
           s.freezeScripts(0x80);
@@ -1875,10 +1890,28 @@
       s.writeArray(value, 0, 0, num + 1);
       s.push(s.readArray(value, 0, num));
     },
-    // Sam & Max and v7 only; DOTT's rooms have one set of boxes
+    // Sam & Max (and v7): a room can hold several sets of walk boxes, a
+    // BOXD and a BOXM each; this picks set n (1 is the one loaded)
     setBoxSet: function() {
-      var arg = s.pop();
-      log("o6_setBoxSet(" + arg + ") not supported");
+      var arg = s.pop() - 1, room = s.getResourceAddress("room", s._roomResource), sp, i,
+          boxd = null, boxm = null, size;
+      // the arg-th of each; findNext stops at a block's data, so each
+      // match is stepped over whole before looking for the next
+      sp = room.newAbsoluteStream(8);
+      for (i = 0; i < arg && sp.findNext(MKID_BE('BOXD')); i++) {
+        boxd = sp.newRelativeStream(0);
+        sp.seek(sp.newRelativeStream(-4).readUI32(true) - 8);
+      }
+      if (i < arg) boxd = null;
+      sp = room.newAbsoluteStream(8);
+      for (i = 0; i < arg && sp.findNext(MKID_BE('BOXM')); i++) {
+        boxm = sp.newRelativeStream(0);
+        size = sp.newRelativeStream(-4).readUI32(true) - 8;
+        sp.seek(size);
+      }
+      if (i < arg) boxm = null;
+      if (!boxd || !boxm) { error("o6_setBoxSet: can't find boxes for set " + arg); return; }
+      s.setBoxData(boxd, boxm, size);
     }
   };
 
