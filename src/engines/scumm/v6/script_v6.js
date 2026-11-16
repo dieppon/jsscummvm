@@ -1891,7 +1891,8 @@
       s.push(s.readArray(value, 0, num));
     },
     // Sam & Max (and v7): a room can hold several sets of walk boxes, a
-    // BOXD and a BOXM each; this picks set n (1 is the one loaded)
+    // BOXD and a BOXM each; set n is the room's (n-1)th pair, so the set
+    // loaded with the room is set 2
     setBoxSet: function() {
       var arg = s.pop() - 1, room = s.getResourceAddress("room", s._roomResource), sp, i,
           boxd = null, boxm = null, size;
