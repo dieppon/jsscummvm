@@ -1320,6 +1320,61 @@
       return -1;
     },
 
+    // --- save games (ScummVM saves iMUSE whole; this keeps what the
+    // scripts can see) ---------------------------------------------------
+    // Each tune playing and where it has got to, its settings and hooks,
+    // and the queue, triggers and deferred commands waiting on them
+    saveState: function() {
+      var t = this, copy = function(v) { return JSON.parse(JSON.stringify(v)); };
+      return {
+        players: t.players.filter(function(p) { return p.active; }).map(function(p) {
+          return {id: p.id, track: p.trackIndex, tick: p.playTick, priority: p.priority, volume: p.volume,
+                  pan: p.pan, transpose: p.transpose, detune: p.detune, speed: p.speed, hook: copy(p.hook),
+                  loop: [p.loopCounter, p.loopToBeat, p.loopToTick, p.loopFromBeat, p.loopFromTick]};
+        }),
+        queue: copy(t.queue), queuePos: t.queuePos, queueEnd: t.queueEnd, queueAdding: t.queueAdding,
+        queueSound: t.queueSound, queueMarker: t.queueMarker, triggerCount: t.triggerCount,
+        triggers: copy(t.triggers), triggerIndex: t.triggerIndex, deferred: copy(t.deferred)
+      };
+    },
+    // Start each tune again and move it, set up as it was, to where it was
+    loadState: function(st) {
+      var t = this, i, d, p;
+      t.stopAllSounds();
+      for (i = 0; i < t.triggers.length; i++) t.triggers[i].sound = t.triggers[i].id = 0;
+      for (i = 0; i < t.deferred.length; i++) t.deferred[i].timeLeft = 0;
+      for (i = 0; i < (st.players || []).length; i++) {
+        d = st.players[i];
+        if (!t.engine.startMusicNow(d.id) || !(p = t.findPlayer(d.id))) continue;
+        p.priority = d.priority;
+        p.pan = d.pan;
+        p.transpose = d.transpose;
+        p.detune = d.detune;
+        p.setVolume(d.volume);
+        p.setSpeed(d.speed);
+        p.scan(d.track, Math.floor(d.tick / TICKS_PER_BEAT) + 1, d.tick % TICKS_PER_BEAT);
+        if (!p.active) continue;
+        p.hook = d.hook;
+        p.loopCounter = d.loop[0];
+        p.loopToBeat = d.loop[1];
+        p.loopToTick = d.loop[2];
+        p.loopFromBeat = d.loop[3];
+        p.loopFromTick = d.loop[4];
+      }
+      if (st.queue) {
+        t.queue = st.queue;
+        t.queuePos = st.queuePos;
+        t.queueEnd = st.queueEnd;
+        t.queueAdding = st.queueAdding;
+        t.queueSound = st.queueSound;
+        t.queueMarker = st.queueMarker;
+        t.triggerCount = st.triggerCount;
+      }
+      if (st.triggers) t.triggers = st.triggers;
+      if (st.triggerIndex !== undefined) t.triggerIndex = st.triggerIndex;
+      if (st.deferred) t.deferred = st.deferred;
+    },
+
     onTimer: function() {
       var i, live = [];
       this.handleDeferredCommands();

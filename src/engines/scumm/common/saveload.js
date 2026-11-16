@@ -24,6 +24,8 @@
     "_palManipPalette", "_palManipIntermediatePal", "_charsetData", "_charsetColorMap",
     "_string", "_sentence", "_sentenceNum", "_actors", "_shakeEnabled",
     "_screenB", "_screenH",
+    // v6: the room palette fades work from, and the cursor made of an image
+    "_curPalIndex", "_grabbedCursor", "_cursorWidth", "_cursorHeight", "_cursorHotspot",
     // v1/v2: the interface the engine draws, and variables v5 has and v2
     // does not
     "_userState", "_inventoryOffset", "_unmappedVars"
@@ -43,6 +45,7 @@
     if (v instanceof ScummVM.WritableStream)
       return {__stream: "W", b: v.buffer.join(""), l: v.length, o: v.offset};
     if (Array.isArray(v)) return v.map(freeze);
+    if (ArrayBuffer.isView(v)) return Array.prototype.slice.call(v);
     out = {};
     for (k in v) {
       if (!Object.prototype.hasOwnProperty.call(v, k) || typeof v[k] == "function") continue;
@@ -129,6 +132,8 @@
       state.res[RESOURCE_TYPES[i]] = freeze(t._res.types[RESOURCE_TYPES[i]].address);
     state.cd = {sound: t._currentCDSound, timer: t._cdMusicTimer, running: t._cdTimerRunning,
                 status: freeze(t._cdStatus)};
+    // iMUSE's tunes, and what waits on them
+    if (t._imuse && t._imuse.saveState) state.imuse = t._imuse.saveState();
     return state;
   };
 
@@ -194,6 +199,12 @@
     t._fullRedraw = true;
     t._bgNeedsRedraw = true;
     t.cameraMoved();
+
+    // the tunes, from where they had got to
+    if (state.imuse && t.initMusic) {
+      var im = t.initMusic();
+      if (im && im.loadState) im.loadState(state.imuse);
+    }
 
     // the CD track, from where it had got to
     if (state.cd && state.cd.sound && state.cd.status) {
