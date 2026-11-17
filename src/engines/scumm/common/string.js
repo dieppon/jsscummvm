@@ -159,8 +159,12 @@
   s.debugMessage = function(msg) {
     var t = this, b = t.convertMessageToString(msg), c = function(i) { return b.charCodeAt(i) || 0; };
     if(c(0) == 0xFF && c(1) == 10) {
-      t.talkSound((c(2) | (c(3) << 8) | (c(6) << 16) | (c(7) << 24)) >>> 0,
-                  (c(10) | (c(11) << 8) | (c(14) << 16) | (c(15) << 24)) >>> 0, 1);
+      // Sam & Max caches its sounds by printing them with the sound mode
+      // variable (its channel) set to 2 first: those are not played
+      var channel = t._game == "samnmax" ? t.scummVar("v6_soundmode") : 0;
+      if(channel != 2)
+        t.talkSound((c(2) | (c(3) << 8) | (c(6) << 16) | (c(7) << 24)) >>> 0,
+                    (c(10) | (c(11) << 8) | (c(14) << 16) | (c(15) << 24)) >>> 0, 1, channel);
       return;
     }
     log("debug message: " + b);

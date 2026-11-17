@@ -39,7 +39,8 @@
       n.global_scripts = 200;
       n.shadow_pallete_size = 256;
       n.images = 0;
-      n.actors = 16;
+      // scumm.cpp: Sam & Max has room for 30 actors, the others 16
+      n.actors = this._game == "samnmax" ? 30 : 16;
       this._objectRoomTable = null;
       this._arrays = {};
     },

@@ -158,9 +158,21 @@
     }
 
     t.decodeMask = function(x, y, width, height, stripnr, numzbuf, zplane_list, transpStrip, flag, tmsk_ptr) {
-      var t = this, i, mask_ptr, z_plane_ptr;
+      var t = this, i, mask_ptr, z_plane_ptr, offs;
 
       if(flag & t.dbDrawMaskOnAll) {
+        // Sam & Max's inventory box and speech icons: the object's one mask
+        // goes into every z-plane, so it covers every actor
+        if(!zplane_list[1]) return;
+        offs = zplane_list[1].newRelativeStream(stripnr * 2 + 8).readUI16();
+        for(i = 0; i < numzbuf; i++) {
+          z_plane_ptr = zplane_list[1].newRelativeStream(offs);
+          mask_ptr = t.getMaskBuffer(x, y, i);
+          if(transpStrip && (flag & t.dbAllowMaskOr))
+            t.decompressMaskImgOr(mask_ptr, z_plane_ptr, height);
+          else
+            t.decompressMaskImg(mask_ptr, z_plane_ptr, height);
+        }
       } else {
         for(i = 1; i < numzbuf; i++) {
           var offs, zplane;
@@ -1021,6 +1033,8 @@
 
     if(numstrip != 0) {
       var flags = od.flags | t._gdi.dbObjectMode;
+      // Sam & Max's inventory and conversation icons: masked all over
+      if(t._game == "samnmax" && t.getClass(od.obj_nr, 22)) flags |= t._gdi.dbDrawMaskOnAll;
       t._gdi.drawBitmap(ptr, t._virtscreens[0], x, ypos, width * 8, height, x - xpos, numstrip, flags);
       // ScummVM copies what it drew on to the screen buffer, over any box or
       // printed text there (see drawBox)
@@ -1081,6 +1095,12 @@
   // v1/v2 objects show while their intrinsic state bit (8) is set
   s.drawRoomObjects = function(arg) {
     var t = this, i, mask = t._version <= 2 ? 8 : 0xF;
+    // Sam & Max draws its objects the other way round, whatever their state
+    if(t._game == "samnmax") {
+      for(i = 1; i < t._nums['local_objects']; i++)
+        if(t._objs[i] && t._objs[i].obj_nr > 0) t.drawRoomObject(i, arg);
+      return;
+    }
     for(i = t._nums['local_objects'] - 1; i > 0; i--)
       if(t._objs[i] && t._objs[i].obj_nr > 0 && (t._objs[i].state & mask))
         t.drawRoomObject(i, arg);

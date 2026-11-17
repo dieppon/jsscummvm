@@ -64,6 +64,10 @@
     t.runExitScript();
     t.killScriptsAndResources();
     t.stopCycle(0);
+    // Sam & Max: the sound queue is run between the exit and entry scripts,
+    // so an entry script finds iMUSE as the exit script left it (ScummVM's
+    // fix for the overlapping music at the Bigfoot convention)
+    if(t._game == "samnmax") t.processSound();
     t.clearDrawQueues();
     // room.cpp: every actor is hidden on a room change; showActors brings
     // back the ones in the new room
@@ -113,6 +117,11 @@
       a.putActor(pos.x, pos.y, t._currentRoom);
       a.setDirection(pos.dir + 180);
       a.stopActorMoving();
+      // Sam & Max: the camera starts on him
+      if(t._game == "samnmax") {
+        t._camera.cur.x = t._camera.dest.x = a.pos.x;
+        t.setCameraAt(a.pos.x, a.pos.y);
+      }
     }
 
     t.showActors();

@@ -658,17 +658,17 @@
   }
 
   // sound.cpp talkSound: queued, and started by processSfxQueues
-  s.talkSound = function(offset, length, mode) {
+  s.talkSound = function(offset, length, mode, channel) {
     var t = this;
     t._queuedTalk = t._queuedTalk || {};
-    t._queuedTalk[mode] = {offset: offset, length: length};
+    t._queuedTalk[mode] = {offset: offset, length: length, channel: channel || 0};
     t._queuedSoundMode = (t._queuedSoundMode || 0) | mode;
   };
 
   // sound.cpp startTalkSound: find the line, note its mouth sync times,
   // and play it. Speech is played only once the browser lets sound play at
   // all -- a line that could not be heard would hold its text up for ever.
-  s.startTalkSound = function(offset, length, mode) {
+  s.startTalkSound = function(offset, length, mode, channel) {
     var t = this, src = ScummVM.source, sp = src && src.game == t._game && src.speech,
         ctx = ScummVM.audioContext, b, table, e, num = 0, i, start, size, decoding, play;
     if (!sp || !ctx || ctx.state != "running") return;
@@ -693,9 +693,22 @@
     start += num * 2;
     t._digiSndMode = (t._digiSndMode || 0) | mode;
 
-    play = {done: false, source: null, started: 0};
+    play = {done: false, source: null, started: 0, channel: channel || 0};
     if (mode == DIGI_SND_MODE_TALKIE) { t.stopTalkSound(true); t._talkPlay = play; }
-    else { t._sfxPlays = t._sfxPlays || []; t._sfxPlays.push(play); }
+    else {
+      t._sfxPlays = t._sfxPlays || [];
+      // DOTT and Sam & Max expect a new effect to cut off the one playing
+      // on its channel
+      if (t._game == "tentacle" || t._game == "samnmax") {
+        t._sfxPlays = t._sfxPlays.filter(function(p) {
+          if (p.channel != play.channel) return true;
+          p.done = true;
+          if (p.source) { try { p.source.stop(); } catch (e) { /* ended */ } }
+          return false;
+        });
+      }
+      t._sfxPlays.push(play);
+    }
 
     if (table) decoding = ctx.decodeAudioData(b.slice(start, start + size).buffer);
     else decoding = decodeVOC(ctx, b, start);
@@ -757,7 +770,7 @@
   s.processSfxQueues = function() {
     var t = this, q = t._queuedTalk, act, a, finished, off;
     if (t._queuedSoundMode) {
-      if (t._queuedSoundMode & DIGI_SND_MODE_SFX) t.startTalkSound(q[1].offset, q[1].length, DIGI_SND_MODE_SFX);
+      if (t._queuedSoundMode & DIGI_SND_MODE_SFX) t.startTalkSound(q[1].offset, q[1].length, DIGI_SND_MODE_SFX, q[1].channel);
       if (t._queuedSoundMode & DIGI_SND_MODE_TALKIE) t.startTalkSound(q[2].offset, q[2].length, DIGI_SND_MODE_TALKIE);
       t._queuedSoundMode = 0;
     }

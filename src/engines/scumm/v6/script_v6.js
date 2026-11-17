@@ -856,6 +856,8 @@
         case SO_USERPUT_SOFT_OFF: s._userPut--; break;
         case SO_CURSOR_IMAGE:
           ro = popRoomAndObj();
+          // Sam & Max saves from a broken release ask for object 0 (#14467)
+          if (s._game == "samnmax" && ro.obj == 0 && ro.room == 93) break;
           s.setCursorFromImg(ro.obj, ro.room, 1);
           break;
         case SO_CURSOR_HOTSPOT:

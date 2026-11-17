@@ -284,6 +284,9 @@
     };
     t.setupActorScale = function() {
       if(t.ignoreBoxes) return;
+      // Sam & Max: on some boxes the scripts set the scale themselves (the
+      // Mystery Vortex); older games used the flag for something else
+      if(s._game == "samnmax" && (s.getBoxFlags(t.walkbox) & kBoxIgnoreScale)) return;
 
       t.boxscale = s.getBoxScale(t.walkbox);
       t.scalex = t.scaley = s.getScale(t.walkbox, t.pos.x, t.pos.y);
@@ -1567,6 +1570,15 @@
         // The swap used to assign [i] twice, so nothing was ever reordered.
         var sc_actor1 = t._sortedActors[j].pos.y - t._sortedActors[j].layer * 2000;
         var sc_actor2 = t._sortedActors[i].pos.y - t._sortedActors[i].layer * 2000;
+        // Sam & Max sorts stably: actors level with each other by number
+        if(t._game == "samnmax") {
+          sc_actor1 = t._sortedActors[j].pos.y;
+          sc_actor2 = t._sortedActors[i].pos.y;
+          if(sc_actor1 == sc_actor2) {
+            sc_actor1 += t._sortedActors[j].number;
+            sc_actor2 += t._sortedActors[i].number;
+          }
+        }
         if(sc_actor1 < sc_actor2) {
           tmp = t._sortedActors[i];
           t._sortedActors[i] = t._sortedActors[j];

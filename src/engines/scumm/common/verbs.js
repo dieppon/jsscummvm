@@ -109,6 +109,12 @@
 
     if (t._mouseAndKeyboardStat & MBS_MOUSE_MASK) {
       var code = (t._mouseAndKeyboardStat & MBS_LEFT_CLICK) ? 1 : 2;
+      // Sam & Max has no verbs on screen: every click is the scene's (so
+      // names can be shot during the credits)
+      if (t._game == "samnmax") {
+        t.runInputScript(kSceneClickArea, 0, code);
+        return;
+      }
       zone = t.findVirtScreen(t._mouse.y);
       if (zone == null) return;
 

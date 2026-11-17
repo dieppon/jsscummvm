@@ -158,6 +158,9 @@
   // pixel (costume colour 13) turns the colour under it into
   s.setShadowPalette = function(redScale, greenScale, blueScale, startColor, endColor, start, end) {
     var t = this, i, j, p, q, r, g, b, best, bestsum, sum, pal = t.roomPalette();
+    // Sam & Max: colours outside start..end shadow to themselves
+    if (t._game == "samnmax")
+      for (i = 0; i < 256; i++) t._shadowPalette[i] = i;
     for (i = start; i < end; i++) {
       p = t.roomPaletteEntry(i, pal);
       r = ((p[0] >> 2) * redScale) >> 8;
