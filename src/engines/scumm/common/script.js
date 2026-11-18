@@ -745,6 +745,12 @@
     }
   };
 
+  // Is the script running now script number n?
+  s.currentScriptSlotIs = function(n) {
+    var sl = this._vm.slot[this._currentScript];
+    return !!sl && sl.number == n;
+  };
+
   s.readVar = function(varId) {
     var t = this, a;
     if(varId & 0x2000) {

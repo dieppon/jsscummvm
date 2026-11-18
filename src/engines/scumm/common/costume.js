@@ -212,6 +212,9 @@
 
       if(t.visible && s._currentRoom != newRoom && s.getTalkingActor() == t.number)
         s.stopTalk();
+      // ScummVM: the green see-through tank in Sam & Max's Hall of Oddities
+      // is one pixel too far left, in the original too
+      if(s._game == "samnmax" && newRoom == 16 && t.number == 5 && dstX == 235 && dstY == 236) dstX++;
 
       t.pos.x = dstX;
       t.pos.y = dstY;

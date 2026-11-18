@@ -131,6 +131,8 @@ var NUM_SENTENCE = 6;
       // ScummVM: Fate of Atlantis is booted with -7873, which takes it past
       // its copy protection (the floppy version's stone disk)
       this._bootParam = game == "atlantis" ? -7873 : 0;
+      // ScummVM: Sam & Max booted with -1 skips loading its sounds first
+      if (game == "samnmax") this._bootParam = -1;
       this.initGraphics();
     },
     setFile: function(file_no, filename, data, encByte) {

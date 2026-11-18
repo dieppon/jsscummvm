@@ -760,6 +760,10 @@
     // jumps are relative to the end of their offset
     jump: function() {
       var offset = s.fetchScriptWordSigned();
+      // ScummVM's fix for a Sam & Max hang the original has too: one branch
+      // of script 101 is missing its jump back
+      if (s._game == "samnmax" && s.currentScriptSlotIs(101) && s.readVar(0x8000 + 97) == 1 && offset == 1)
+        offset = -18;
       s._scriptPointer.seek(offset);
     },
     if: function() {
@@ -773,6 +777,11 @@
 
     startScript: function() {
       var args = s.getStackList(25), script = s.pop(), flags = s.pop();
+      // ScummVM bug #269: at the Dino Bungee Memorial, Wally's and Rex's
+      // buttons restart their speech instead of stopping it, and Sam's
+      // "That was informative" is lost; a pause first lets it through
+      if (s._game == "samnmax" && s._roomResource == 59 && s.currentScriptSlotIs(201) && script == 48)
+        breakHere();
       s.runScript(script, (flags & 1) != 0, (flags & 2) != 0, args);
     },
     jumpToScript: function() {
@@ -991,6 +1000,17 @@
       var anim = s.pop(), act = s.pop(), a = s.getActor(act);
       // garbage actor numbers happen (bug #813): ignore them
       if (a) a.animateActor(anim);
+      if (s._game == "samnmax" && s.currentScriptSlotIs(202)) {
+        // ScummVM bug #2068, World of Fish: the fisherman stops talking
+        // before Max grabs the line, or it shows twice
+        if (s._roomResource == 35 && act == 4 && anim == 14 && s.getTalkingActor() == 4) s.stopTalk();
+        // bug #3832: Bruno escaping Bumpusville with Trixie leaves their
+        // combined actor behind
+        if (s._roomResource == 47 && act == 2 && anim == 249) {
+          a = s.getActor(6);
+          if (a && a.costume == 243) a.putActor(0, 0, 0);
+        }
+      }
     },
     doSentence: function() {
       var objectB = s.pop(), objectA, verb;
@@ -1636,6 +1656,15 @@
     },
     talkActor: function() {
       var len;
+      // ScummVM's restored line in room 11 (scripts 11-67 and 11-205): the
+      // employee waits for Max to finish
+      if (s._game == "samnmax" && s._roomResource == 11 && s.currentScriptSlotIs(67) &&
+          s.getOwner(70) != 2 && !s.readVar(0x8000 + 67) && !s.readVar(0x8000 + 39) &&
+          s.readVar(0x8000 + 12) == 1 && !s.getClass(126, 6) && s.scummVar("have_msg")) {
+        s._scriptPointer.seek(-1);
+        breakHere();
+        return;
+      }
       s._actorToPrintStrFor = s.pop();
       s._string[0].loadDefault();
       len = s.resStrLen(s._scriptPointer);
