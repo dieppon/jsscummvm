@@ -202,7 +202,8 @@ function assert(condition) {
 
   // --- the speakers' light and knob --------------------------------------
   // Browsers hold sound back until the first click or key press on the
-  // page. Until then the light on the speaker is red; once sound may play
+  // page, unless they trust the site. While held back the light on the
+  // speaker is red; once sound may play
   // (and the game's AudioContext, if it has one yet, is running) it turns
   // green. The knob mutes the game (sound.js), and so does the sound button
   // on the monitor that stands in for it when the speakers are hidden; the
@@ -241,9 +242,13 @@ function assert(condition) {
       watched = ctx;
       ctx.addEventListener("statechange", updateSpeakerLight);
     }
-    ok = activated || !!(navigator.userActivation && navigator.userActivation.hasBeenActive);
+    // Once the game has its AudioContext, the light follows it: a browser
+    // that lets the page play sound without a click (Chrome, for a site
+    // played often) starts it running, and that is green with no click.
     // (suspended by the save menu is still sound that may play)
-    if (ctx && ctx.state != "running" && !ScummVM.soundSuspended) ok = false;
+    if (ctx) ok = ctx.state == "running" || !!ScummVM.soundSuspended;
+    else ok = activated || !!(navigator.userActivation && navigator.userActivation.hasBeenActive) ||
+      !!(navigator.getAutoplayPolicy && navigator.getAutoplayPolicy("audiocontext") == "allowed");
     if (!desk) return;
     desk.classList.toggle("is-muted", !ok);
     desk.querySelectorAll(".speaker").forEach(function(el) {
@@ -265,6 +270,8 @@ function assert(condition) {
   updateSpeakerLight();
   // sound.js, which reads whether the sound was left on, loads after this
   document.addEventListener("DOMContentLoaded", updateSpeakerLight);
+  // the game made its AudioContext (sound.js)
+  window.addEventListener("jsscumm-audiocontext", updateSpeakerLight);
 
   // --- the Info switch ----------------------------------------------------
   // At the top of the page: info mode shows the engine log, the

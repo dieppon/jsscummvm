@@ -167,6 +167,10 @@
       window.addEventListener("mousedown", resume, true);
       window.addEventListener("keydown", resume, true);
       window.addEventListener("touchstart", resume, true);
+      // for the speakers' light (jsscumm.js): a browser that lets the page
+      // play sound without a click starts the context running, with no
+      // statechange to say so
+      window.dispatchEvent(new Event("jsscumm-audiocontext"));
     }
     return ScummVM.audioContext;
   }
