@@ -368,6 +368,60 @@ function assert(condition) {
   window.addEventListener("resize", queueFit);
   fitRoom();
 
+  // --- the scan lines -----------------------------------------------------
+  // A CRT's beam draws each of the picture's 200 rows as a soft line,
+  // brightest in its middle and fading towards the dark gap before the
+  // next. Hard-edged bands a third of a row tall, at 2.7 or 4.8 screen
+  // pixels a row, fall between pixels: rounded, some come out one pixel and
+  // some two. So, as CRT shaders do, the gap's darkness is a smooth curve,
+  // and each of the screen's real pixels gets that curve averaged over the
+  // part of a row it covers: every row then darkens the screen by the same
+  // amount whatever its pixels, and the lines look even. With fewer than
+  // about three pixels a row there is no room to draw a line at all, only
+  // a pattern that beats against the rows, so they fade out there.
+  var scanlines = document.querySelector(".scanlines");
+  if (scanlines && window.ResizeObserver) {
+    var SCAN_ROWS = 200, SCAN_DARK = 0.34, lineCanvas = document.createElement("canvas"), lineHeight = 0;
+    lineCanvas.width = 1;
+    scanlines.appendChild(lineCanvas);
+
+    // how dark the beam leaves a point u (0 to 1) of the way down a row:
+    // nothing in the middle, all of SCAN_DARK at the edges between rows
+    var gapDarkness = function(u) {
+      var c = (1 + Math.cos(2 * Math.PI * u)) / 2;
+      return c * c;
+    };
+
+    var drawScanlines = function(height) {
+      var ctx, img, perRow = height / SCAN_ROWS, strength, y, k, sum, a, SUB = 16;
+      if (!(height > 0) || height == lineHeight) return;
+      lineHeight = height;
+      lineCanvas.height = height;
+      ctx = lineCanvas.getContext("2d");
+      if (!ctx) return;
+      // full from three pixels a row, none at one and a half
+      strength = SCAN_DARK * Math.max(0, Math.min(1, (perRow - 1.5) / 1.5));
+      img = ctx.createImageData(1, height);
+      for (y = 0; y < height; y++) {
+        for (sum = 0, k = 0; k < SUB; k++) sum += gapDarkness((y + (k + 0.5) / SUB) / perRow);
+        a = Math.round(255 * strength * sum / SUB);
+        img.data[y * 4 + 3] = a;
+      }
+      ctx.putImageData(img, 0, 0);
+      scanlines.classList.add("is-drawn");
+    };
+
+    var lineObserver = new ResizeObserver(function(entries) {
+      var e = entries[entries.length - 1], box = e.devicePixelContentBoxSize, height;
+      if (box && box[0]) height = box[0].blockSize;
+      else height = Math.round(e.contentRect.height * (window.devicePixelRatio || 1));
+      drawScanlines(height);
+    });
+    // Safari has no device-pixel box: there, CSS pixels times the ratio
+    try { lineObserver.observe(scanlines, { box: "device-pixel-content-box" }); }
+    catch (err) { lineObserver.observe(scanlines); }
+  }
+
   // --- the shelf ----------------------------------------------------------
   // A box on the shelf for each game in the feed, showing the spine picture
   // the feed gives it (made as wide as that picture is for its height), or

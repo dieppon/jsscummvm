@@ -549,16 +549,20 @@
     .scanlines,
     .glare { position: absolute; inset: 0; pointer-events: none; }
 
-    /* 200 scan lines, one for each row of the game's 320x200 picture, a
-       third of each dark: in percent of the screen's height, so there are
-       200 at any size -- stops along the gradient, not a tile, which the
-       browser would round to whole pixels and so make more or fewer */
+    /* 200 scan lines, one for each row of the game's 320x200 picture.
+       jsscumm.js draws them on a canvas, one canvas pixel to each of the
+       screen's real pixels, as the beam's soft shape averaged over each
+       pixel, so they come out even at any size. This hard-edged gradient
+       is only for a browser without the canvas: at most sizes its bands
+       fall between pixels and some come out thicker than others. */
     .scanlines {
       background: repeating-linear-gradient(
         to bottom,
         rgba(0,0,0,.26) 0, rgba(0,0,0,.26) calc(100% / 600),
         rgba(0,0,0,0) calc(100% / 600), rgba(0,0,0,0) calc(100% / 200));
     }
+    .scanlines.is-drawn { background: none; }
+    .scanlines canvas { display: block; width: 100%; height: 100%; }
 
     .glare {
       background:
@@ -2701,7 +2705,7 @@
     and any of them may not work properly.
   </p>
 
-  <script type="text/javascript" src="src/jsscumm.js?v=cad3539b"></script>
+  <script type="text/javascript" src="src/jsscumm.js?v=7b5b8d1a"></script>
   <script type="text/javascript" src="src/system.js?v=f55edaac"></script>
   <script type="text/javascript" src="src/stream.js?v=0f9908a0"></script>
   <script type="text/javascript" src="src/engines/scumm/common/scumm.js?v=7870b86e"></script>
