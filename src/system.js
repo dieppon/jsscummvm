@@ -31,8 +31,11 @@
         if(callback) callback();
         return;
       }
-      for(i = 0; i < file_nos.length; i++)
-        ScummVM.engine.setFile(file_nos[i], game + ".00" + file_nos[i], src.files[file_nos[i]]);
+      // v7's are <game>.LA0 and .LA1, not XOR-ed
+      for(i = 0; i < file_nos.length; i++) {
+        if(src.version >= 7) ScummVM.engine.setFile(file_nos[i], game + ".la" + file_nos[i], src.files[file_nos[i]], 0);
+        else ScummVM.engine.setFile(file_nos[i], game + ".00" + file_nos[i], src.files[file_nos[i]]);
+      }
       if(callback) callback();
     },
     xorString: function(str, encByte) {

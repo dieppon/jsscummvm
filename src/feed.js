@@ -42,7 +42,9 @@
     monkey2: {title: "Monkey Island 2: LeChuck's Revenge", version: 5, files: /^monkey2$/},
     atlantis: {title: "Indiana Jones and the Fate of Atlantis", version: 5, files: /^atlantis$/},
     tentacle: {title: "Day of the Tentacle", version: 6, files: /^tentacle$/},
-    samnmax: {title: "Sam & Max Hit the Road", version: 6, files: /^samnmax$/}
+    samnmax: {title: "Sam & Max Hit the Road", version: 6, files: /^samnmax$/},
+    // v7: the index and the rooms are .LA0 and .LA1, not XOR-ed
+    ft: {title: "Full Throttle", version: 7, files: /^ft$/}
   };
 
   // Names games go by besides ScummVM's, normalised as norm() leaves them
@@ -224,7 +226,7 @@
   function findDataFiles(archive, game) {
     var pairs = {}, key, best = null;
     archive.entries.forEach(function (e) {
-      var m = /^(.*)\.00([01])$/i.exec(base(e.name));
+      var m = (game.version >= 7 ? /^(.*)\.la([01])$/i : /^(.*)\.00([01])$/i).exec(base(e.name));
       if (junk(e.name) || !m) return;
       key = dir(e.name) + m[1].toLowerCase();
       (pairs[key] = pairs[key] || {name: m[1].toLowerCase()})[m[2]] = e;
@@ -328,7 +330,8 @@
       var pair, source;
       if (support.lfl) return readLflFiles(archive, game, support, report);
       pair = findDataFiles(archive, support);
-      if (!pair) throw new Error("The archive has no " + gameId.toUpperCase() + ".000 and .001.");
+      if (!pair) throw new Error("The archive has no " + gameId.toUpperCase() +
+        (support.version >= 7 ? ".LA0 and .LA1." : ".000 and .001."));
       source = new Source(gameId, game.item, archive, pair);
       source.version = support.version;
       // the index file is small; the bar is for the data file

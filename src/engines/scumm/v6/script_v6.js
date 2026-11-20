@@ -104,8 +104,14 @@
   }
 
   // script_v6.cpp popRoomAndObj: v6 pushes the object, then its room
+  // v7 gives only the object: its room is the one the index puts it in
   function popRoomAndObj() {
-    var room = s.pop(), obj = s.pop();
+    var room, obj;
+    if (s._version >= 7) {
+      obj = s.pop();
+      return {room: s._objectRoomTable[obj] || 0, obj: obj};
+    }
+    room = s.pop(); obj = s.pop();
     return {room: room, obj: obj};
   }
 
@@ -412,8 +418,10 @@
   // a BOMP -- with the image's first hotspot as the cursor's
   s.setCursorFromImg = function(img, room, imgindex) {
     var t = this, fo, imhd, data, bomp, w, h, x, y, pos, line;
-    // (v6 keeps no table of objects' rooms: the room the game is in)
-    if (room == -1 || room == 0xFFFF) room = t._roomResource;
+    // (v6 keeps no table of objects' rooms: the room the game is in; v7
+    // has the index's)
+    if (room == -1 || room == 0xFFFF)
+      room = t._version >= 7 && t._objectRoomTable[img] ? t._objectRoomTable[img] : t._roomResource;
     fo = t.findObjectImageInRoom(img, room);
     if (!fo) { debug(0, "setCursorFromImg: object " + img + " not found in room " + room); return; }
     imhd = t.findResourceData(MKID_BE('IMHD'), fo.obim);
@@ -666,6 +674,71 @@
         break;
       default:
         error("decodeParseString: default case 0x" + b.toString(16));
+    }
+  }
+
+  // script_v6.cpp ScummEngine_v7::o6_kernelSetFunctions: Full Throttle's
+  // and The Dig's engine functions, numbered afresh
+  function kernelSetFunctionsV7(args, num) {
+    var a;
+    switch (args[0]) {
+      case 4:
+        s.grabCursor(args[1], args[2], args[3], args[4]);
+        break;
+      case 6:
+        // a SMUSH movie (the name in VAR_VIDEONAME), or with args[1] set
+        // FT's action scenes: there is no player for them yet, so the game
+        // goes on as if each had played (ScummVM's _skipVideo)
+        log("o6_kernelSetFunctions: SMUSH movie skipped (no player yet)");
+        break;
+      case 12:
+        s.setCursorFromImg(args[1], -1, args[2]);
+        break;
+      case 13:
+      case 14:
+        // remapActorPalette: not yet
+        log("o6_kernelSetFunctions: remapActorPalette not done (" + args[0] + ")");
+        break;
+      case 15:
+        s._smushFrameRate = args[1];
+        break;
+      case 16:
+      case 17:
+        // enqueueText: v7 text drawn by the engine, not done yet
+        log("o6_kernelSetFunctions: enqueueText not done (" + args[0] + ")");
+        break;
+      case 20:
+        // iMUSE Digital's radio chatter: no iMUSE Digital yet
+        break;
+      case 107:
+        a = derefActor(args[1], "o6_kernelSetFunctions: 107");
+        if (a) a.setScale(args[2] & 0xFF, -1);
+        break;
+      case 108:
+      case 109:
+        // v7's shadow palettes are slots of 256 (slot, r, g, b, start,
+        // end); only slot 0, the one v6's code knows, for now
+        var slot = args[0] == 108 ? args[1] : 0, p = args[0] == 108 ? args.slice(2) : args.slice(1);
+        if (slot == 0) s.setShadowPalette(p[0], p[1], p[2], p[3], p[4], 0, 256);
+        else log("o6_kernelSetFunctions: shadow palette slot " + slot + " not done");
+        break;
+      case 117:
+        s.freezeScripts(2);
+        break;
+      case 118:
+        s.enqueueObject(args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], 3);
+        break;
+      case 119:
+        s.enqueueObject(args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], 0);
+        break;
+      case 124:
+        s._saveSound = args[1];
+        break;
+      case 215:
+        // subtitles on or off: always on here
+        break;
+      default:
+        error("o6_kernelSetFunctions: default case " + args[0] + " (param count " + num + ")");
     }
   }
 
@@ -927,14 +1000,28 @@
     },
     getOwner: function() { s.push(s.getOwner(s.pop()) | 0); },
 
-    startSound: function() { s.startSound(s.pop()); },
+    // v7's sounds are iMUSE Digital's, which is not done yet
+    startSound: function() { var n = s.pop(); if (s._version < 7) s.startSound(n); },
     stopSound: function() { s.stopSound(s.pop()); },
     startMusic: function() { s.startSound(s.pop()); },
     stopObjectScript: function() { s.stopObjectScript(s.pop()); },
 
-    panCameraTo: function() { s.panCameraTo(s.pop(), 0); },
+    // v7's camera has a y as well: only its x is followed for now
+    panCameraTo: function() {
+      var y = s._version >= 7 ? s.pop() : 0;
+      s.panCameraTo(s.pop(), y);
+    },
     actorFollowCamera: function() { s.actorFollowCamera(s.pop()); },
-    setCameraAt: function() { s.setCameraAtEx(s.pop()); },
+    setCameraAt: function() {
+      var y, x;
+      if (s._version >= 7) {
+        y = s.pop(); x = s.pop();
+        s._camera.follows = 0;
+        s.setCameraAtEx(x);
+        return;
+      }
+      s.setCameraAtEx(s.pop());
+    },
     loadRoom: function() {
       var room = s.pop();
       s.startScene(room, 0, 0);
@@ -1139,7 +1226,11 @@
     resourceRoutines: function() {
       var subOp = s.fetchScriptByte(), resid, ro;
       switch (subOp) {
-        case SO_LOAD_SCRIPT: s.ensureResourceLoaded("script", s.pop()); break;
+        case SO_LOAD_SCRIPT:
+          // v7: room scripts' numbers come after the global ones, not loaded so
+          resid = s.pop();
+          if (s._version < 7 || resid < s._nums.global_scripts) s.ensureResourceLoaded("script", resid);
+          break;
         case SO_LOAD_SOUND: s.ensureResourceLoaded("sound", s.pop()); break;
         case SO_LOAD_COSTUME: s.ensureResourceLoaded("costume", s.pop()); break;
         case SO_LOAD_ROOM: s.ensureResourceLoaded("room", s.pop()); break;
@@ -1319,7 +1410,7 @@
         case SO_FOLLOW_BOXES:
           if (a) {
             a.ignoreBoxes = subOp == SO_IGNORE_BOXES;
-            a.forceClip = 0;
+            a.forceClip = s._version >= 7 ? 100 : 0;
             if (a.isInCurrentRoom()) a.putActor();
           }
           break;
@@ -1558,7 +1649,8 @@
         case SO_WAIT_FOR_ACTOR:
           offs = s.fetchScriptWordSigned();
           a = derefActor(s.pop(), "o6_wait:168");
-          if (a && a.moving) break;
+          // v7 waits only for an actor in the room
+          if (a && a.moving && (s._version < 7 || a.isInCurrentRoom())) break;
           return;
         case SO_WAIT_FOR_MESSAGE:
           if (s.scummVar("have_msg")) break;
@@ -1725,9 +1817,11 @@
       s.push(s.getDistanceBetween(false, a, b, false, c, d));
     },
 
-    // the "kludge" opcodes: the engine's own functions, by number
+    // the "kludge" opcodes: the engine's own functions, by number (v7 has
+    // its own, kernelSetFunctionsV7 below)
     kernelSetFunctions: function() {
       var args = stackArgs(30, 30), num = args.num, a, i, im;
+      if (s._version >= 7) return kernelSetFunctionsV7(args, num);
       switch (args[0]) {
         case 3:
           break;   // dummy

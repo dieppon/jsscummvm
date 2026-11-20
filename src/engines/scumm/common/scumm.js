@@ -126,7 +126,8 @@ var NUM_SENTENCE = 6;
       this._game = game;
       this._version = version || 5;
       this.applyVersion(this._version);
-      this._opcodes = this._opcodeTables[this._version];
+      // v7 runs v6's opcodes: ScummVM keeps its differences inside them
+      this._opcodes = this._opcodeTables[this._version] || (this._version == 7 && this._opcodeTables[6]);
       if(!this._opcodes) error("SCUMM v" + this._version + " games are not supported yet");
       // ScummVM: Fate of Atlantis is booted with -7873, which takes it past
       // its copy protection (the floppy version's stone disk)
@@ -153,7 +154,7 @@ var NUM_SENTENCE = 6;
     // defineVersion; this puts in the ones for `version`, after putting back
     // the v5 ones a previous game may have replaced.
     applyVersion: function(version) {
-      var t = this, chain = {2: ["4", "3", "3old", "2"], 3: ["4", "3"], 4: ["4"], 6: ["6"]}[version] || [],
+      var t = this, chain = {2: ["4", "3", "3old", "2"], 3: ["4", "3"], 4: ["4"], 6: ["6"], 7: ["6", "7"]}[version] || [],
           base = t._baseMethods || (t._baseMethods = {}), k, i, over;
       for (k in base) t[k] = base[k];
       for (i = 0; i < chain.length; i++) {
