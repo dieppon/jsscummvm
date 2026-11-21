@@ -252,7 +252,7 @@
 
     sp = roomptr.newAbsoluteStream(8);
     while (sp.findNext(MKID_BE('OBCD'))) {
-      if (t.findResourceData(MKID_BE('CDHD'), sp.newRelativeStream(-8)).readUI16() == object) {
+      if (t.readHeaderObjId(t.findResourceData(MKID_BE('CDHD'), sp.newRelativeStream(-8))) == object) {
         obcdAbs = sp.offset - 8;
         break;
       }
@@ -399,7 +399,8 @@
     sp = roomptr.newAbsoluteStream(8);
     while (sp.findNext(MKID_BE('OBCD'))) {
       cdhd = t.findResourceData(MKID_BE('CDHD'), sp.newRelativeStream(-8));
-      if (cdhd.readUI16() == object) {
+      if (t.readHeaderObjId(cdhd) == object) {
+        if (t._version >= 7) { w = 0; break; }   // the size is in v7's IMHD
         cdhd.readUI16(); cdhd.readUI16();   // x, y
         w = cdhd.readUI16();
         h = cdhd.readUI16();
@@ -409,6 +410,11 @@
     sp = roomptr.newAbsoluteStream(8);
     while (sp.findNext(MKID_BE('OBIM'))) {
       if (t.getObjectIdFromOBIM(sp) == object) { obim = sp.newRelativeStream(-8); break; }
+    }
+    if (obim && t._version >= 7) {
+      // v7's IMHD: version, id, image count, x, y, width, height
+      cdhd = t.findResourceData(MKID_BE('IMHD'), obim);
+      cdhd.seek(12); w = cdhd.readUI16(); h = cdhd.readUI16();
     }
     if (w < 0 || !obim) return null;
     return {obim: obim, w: w, h: h};
@@ -426,7 +432,8 @@
     if (!fo) { debug(0, "setCursorFromImg: object " + img + " not found in room " + room); return; }
     imhd = t.findResourceData(MKID_BE('IMHD'), fo.obim);
     if (imhd) {
-      imhd.seek(18);   // ImageHeader.old: the hotspots follow 18 bytes in
+      // ImageHeader.old: the hotspots follow 18 bytes in; v7's 22
+      imhd.seek(t._version >= 7 ? 22 : 18);
       t.setCursorHotspot(imhd.readSI16(), imhd.readSI16());
     }
     w = (fo.w >> 3) * 8;

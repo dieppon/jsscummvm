@@ -7,6 +7,8 @@
     t.width = 0; t.height = 0; t.numObjects = 0;
     t.stream = stream;
     if(t.stream) {
+      // v7's starts with its version
+      if(ScummVM.engine && ScummVM.engine._version >= 7) t.stream.readUI32();
       t.width = t.stream.readUI16();
       t.height = t.stream.readUI16();
       t.numObjects = t.stream.readUI16();
@@ -210,7 +212,7 @@
       if(searchptr.findNext(MKID_BE('OBCD'))) {
         od.OBCDoffset = searchptr.offset - 8;
         cdhd = t.findResourceData(MKID_BE('CDHD'), searchptr.newRelativeStream(-8));
-        od.obj_nr = cdhd.readUI16();
+        od.obj_nr = t.readHeaderObjId(cdhd);
       } else
         break;
     }
@@ -262,7 +264,14 @@
 
   s.getObjectIdFromOBIM = function(obim) {
     var t = this, MKID_BE = ScummVM.system.MKID_BE;
-    return t.findResourceData(MKID_BE('IMHD'), obim.newRelativeStream(-8)).readUI16();
+    return t.readHeaderObjId(t.findResourceData(MKID_BE('IMHD'), obim.newRelativeStream(-8)));
+  };
+
+  // the object's number from its CDHD or IMHD: the first word, or in v7
+  // the one after the header's version
+  s.readHeaderObjId = function(hd) {
+    if(this._version >= 7) hd.readUI32();
+    return hd.readUI16();
   };
 
   // object.cpp clearRoomObjects: the previous room's objects go, except

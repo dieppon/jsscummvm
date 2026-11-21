@@ -222,7 +222,7 @@
         searchptr = roomptr.newAbsoluteStream(8);
         while (searchptr.findNext(MKID_BE('OBCD'))) {
           cdhd = t.findResourceData(MKID_BE('CDHD'), searchptr.newRelativeStream(-8));
-          if (cdhd && cdhd.readUI16() == obj) {
+          if (cdhd && t.readHeaderObjId(cdhd) == obj) {
             src = roomptr;
             abs = searchptr.offset - 8;
             break;

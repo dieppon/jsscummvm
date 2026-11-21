@@ -104,6 +104,34 @@
       t.scummVar("default_talk_delay", 60);
     },
 
+    // object.cpp resetRoomObject, v7: the code header has the number, the
+    // parent and its state; the position and size are in the image header
+    resetRoomObject: function(od, room, searchptr) {
+      var t = this, MKID_BE = ScummVM.system.MKID_BE, c, im;
+      if (!searchptr) searchptr = room.newAbsoluteStream(0);
+      c = t.findResourceData(MKID_BE("CDHD"), searchptr.newAbsoluteStream(od.OBCDoffset));
+      if (!c) { error("Room " + t._roomResource + " missing CDHD blocks(s)"); return; }
+      od.flags = t._gdi.dbAllowMaskOr;
+      c.readUI32();
+      od.obj_nr = c.readUI16();
+      od.parent = c.readUI8();
+      od.parentstate = c.readUI8();
+      od.x_pos = od.y_pos = od.width = od.height = od.actordir = 0;
+      if (od.OBIMoffset) {
+        im = t.findResourceData(MKID_BE("IMHD"), searchptr.newAbsoluteStream(od.OBIMoffset));
+        if (im) {
+          im.seek(8);
+          od.x_pos = im.readSI16();
+          od.y_pos = im.readSI16();
+          od.width = im.readUI16();
+          od.height = im.readUI16();
+          im.seek(3);
+          od.actordir = im.readUI8();
+        }
+      }
+      od.fl_object_index = 0;
+    },
+
     // resource.cpp ScummEngine_v7::readGlobalObjects: the states, the rooms
     // and the classes, each a table of its own; no owners
     readGlobalObjects: function(file) {
