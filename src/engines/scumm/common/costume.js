@@ -58,6 +58,7 @@
     t.start = [];
     t.end = [];
     t.frame = [];
+    t.animType = [];
 
     t.reset = function() {
       t.animCounter = 0;
@@ -66,6 +67,8 @@
       t.stopped = 0;
       for(var i = 0; i < 16; i++ ) {
         t.active[i] = 0;
+        // AKOS: each limb's kind of animation, AKAT_Empty to start
+        t.animType[i] = 0;
         t.curpos[i] = t.start[i] = t.end[i] = t.frame[i] = 0xFFFF;
       }
     };
@@ -190,6 +193,12 @@
       t.shadow_mode = 0;
       // actor.cpp: an actor's classes are cleared with it
       s._classData[t.number] = 0;
+      // Actor_v7::initActor: clipped by its walk box (100), classes as
+      // object 0's
+      if(s._version >= 7) {
+        t.forceClip = 100;
+        s._classData[t.number] = s._classData[0];
+      }
 
       t.walkdata = {dest: _system.Point(0, 0), destbox: 0, destdir: 0, cur: _system.Point(0, 0), curbox: 0, next: _system.Point(0, 0), point3: _system.Point(32000, 0), deltaXFactor: 0, deltaYFactor: 0, xfrac: 0, yfrac: 0};
     };
@@ -315,7 +324,14 @@
       // actor.cpp drawActorCostume: the walk box says which z-plane the actor
       // is behind. It used to be plane 1 everywhere, which hid actors
       // standing where only plane 0 applies.
-      if(t.forceClip > 0)
+      if(s._version >= 7) {
+        // v7: 100 means the walk box's z-plane
+        bcr.zbuf = t.forceClip;
+        if(bcr.zbuf == 100) {
+          bcr.zbuf = s.getMaskFromBox(t.walkbox);
+          if(bcr.zbuf > s._gdi.numZBuffer - 1) bcr.zbuf = s._gdi.numZBuffer - 1;
+        }
+      } else if(t.forceClip > 0)
         bcr.zbuf = t.forceClip;
       else if(s.getClass(t.number, kObjectClassNeverClip))
         bcr.zbuf = 0;
@@ -343,9 +359,16 @@
     };
     t.animateActor = function(anim) {
       var cmd, dir;
-      cmd = Math.floor(anim / 4);
-      dir = _system.oldDirToNewDir(anim % 4);
-      cmd = 0x3F - cmd + 2;
+      if(s._version >= 7) {
+        // actor.cpp: v7's is chore * 1000 + direction, 0xFF for stop
+        if(anim == 0xFF) anim = 2000;
+        cmd = Math.floor(anim / 1000);
+        dir = anim % 1000;
+      } else {
+        cmd = Math.floor(anim / 4);
+        dir = _system.oldDirToNewDir(anim % 4);
+        cmd = 0x3F - cmd + 2;
+      }
       switch(cmd) {
         case 2: // stop walking
           t.startAnimActor(t.standFrame);
@@ -365,6 +388,25 @@
       }
     };
     t.startAnimActor = function(f) {
+      // actor.cpp Actor_v7::startAnimActor: its own redirects, and the
+      // costume is set up even out of the room
+      if(s._version >= 7) {
+        switch(f) {
+          case 1001: f = t.initFrame; break;
+          case 1002: f = t.walkFrame; break;
+          case 1003: f = t.standFrame; break;
+          case 1004: f = t.talkStartFrame; break;
+          case 1005: f = t.talkStopFrame; break;
+        }
+        if(t.costume != 0) {
+          t.animProgress = 0;
+          t.needRedraw = true;
+          if(f == t.initFrame) t.cost.reset();
+          s.costumeLoader.costumeDecodeData(this, f, 0xFFFF);
+          t.frame = f;
+        }
+        return;
+      }
       switch(f) {
         case 0x38:
           f = t.initFrame;
@@ -737,7 +779,8 @@
       if(s._resourceHeaderSize == 4) {
         for(i = 0; i < 16; i++) t.palette[i] = i;
       } else {
-        for(i = 0; i < 32; i++) t.palette[i] = 0xFF;
+        // AKOS costumes (v7) have up to 256 colours
+        for(i = 0; i < (s._version >= 7 ? 256 : 32); i++) t.palette[i] = 0xFF;
       }
     };
     t.setPalette = function(idx, val) {
@@ -1242,8 +1285,15 @@
       var codec = {
         x: 0, y: 0, skip_width: 0, destptr: null, mask_ptr: null, scaleXstep: 0, mask: 0, shr: 0, repcolor: 0, replen: 0
       };
-      if(t.loader.numColors == 32) {
+      // AKOS (akos.js) brings its own colour count and its scale table,
+      // v7's big one: 384 either side, not wrapped at 256
+      var tbl = t.scaleTable || scale_table, tsize = t.scaleTableSize || scaletableSize,
+          im = t.scaleIndexMask === undefined ? 0xFF : t.scaleIndexMask,
+          numColors = t.numColors || t.loader.numColors;
+      if(numColors == 32) {
         codec.mask = 7; codec.shr = 3;
+      } else if(numColors == 64) {
+        codec.mask = 3; codec.shr = 2;
       } else {
         codec.mask = 15; codec.shr = 4;
       }
@@ -1270,9 +1320,9 @@
           codec.scaleXstep = 1;
         }
         if(t.mirror) {
-          startScaleIndexX = t.scaleIndexX = scaletableSize - xmoveCur;
+          startScaleIndexX = t.scaleIndexX = tsize - xmoveCur;
           for(i = 0; i < xmoveCur; i++) {
-            if(scale_table[t.scaleIndexX++ & 0xFF] < t.scaleX)
+            if(tbl[t.scaleIndexX++ & im] < t.scaleX)
               codec.x -= codec.scaleXstep;
           }
 
@@ -1284,13 +1334,13 @@
               skip++;
               startScaleIndexX = t.scaleIndexX;
             }
-            if(scale_table[t.scaleIndexX++ & 0xFF] < t.scaleX)
+            if(tbl[t.scaleIndexX++ & im] < t.scaleX)
               rect.right++;
           }
         } else {
-          startScaleIndexX = t.scaleIndexX = xmoveCur + scaletableSize;
+          startScaleIndexX = t.scaleIndexX = xmoveCur + tsize;
           for(i = 0; i < xmoveCur; i++) {
-            if(scale_table[t.scaleIndexX-- & 0xFF] < t.scaleX)
+            if(tbl[t.scaleIndexX-- & im] < t.scaleX)
               codec.x += codec.scaleXstep;
           }
 
@@ -1302,7 +1352,7 @@
               startScaleIndexX = t.scaleIndexX;
               skip++;
             }
-            if(scale_table[t.scaleIndexX-- & 0xFF] < t.scaleX)
+            if(tbl[t.scaleIndexX-- & im] < t.scaleX)
               rect.left--;
           }
         }
@@ -1317,20 +1367,20 @@
           step = 1;
         }
 
-        t.scaleIndexY = scaletableSize - ymoveCur;
+        t.scaleIndexY = tsize - ymoveCur;
         for(i = 0; i < ymoveCur; i++) {
-          if(scale_table[t.scaleIndexY++ & 0xFF] < t.scaleY)
+          if(tbl[t.scaleIndexY++ & im] < t.scaleY)
             codec.y -= step;
         }
 
         rect.top = rect.bottom = codec.y;
-        t.scaleIndexY = scaletableSize - ymoveCur;
+        t.scaleIndexY = tsize - ymoveCur;
         for(i = 0; i < t.height; i++) {
-          if(scale_table[t.scaleIndexY++ & 0xFF] < t.scaleY)
+          if(tbl[t.scaleIndexY++ & im] < t.scaleY)
             rect.bottom++;
         }
 
-        t.scaleIndexY = scaletableSize - ymoveCur;
+        t.scaleIndexY = tsize - ymoveCur;
       } else {
         if(!t.mirror)
           xmoveCur = -xmoveCur;
@@ -1447,7 +1497,8 @@
     };
 
     t.proc3 = function(codec) {
-      var mask, src, dst, len, maskbit, maskval, y, color, height, pcolor, scaleIndexY, masked = false, startpos = false;
+      var mask, src, dst, len, maskbit, maskval, y, color, height, pcolor, scaleIndexY, masked = false, startpos = false,
+          tbl = t.scaleTable || scale_table, im = t.scaleIndexMask === undefined ? 0xFF : t.scaleIndexMask;
 
       y = codec.y;
       src = t.srcptr.newRelativeStream();
@@ -1474,7 +1525,7 @@
 
         do {
           if(!startpos) {
-            if(t.scaleY == 255 || scale_table[scaleIndexY++ & 0xFF] < t.scaleY) {
+            if(t.scaleY == 255 || tbl[scaleIndexY++ & im] < t.scaleY) {
               maskval = mask.readUI8();
               mask.seek(-1);
               masked = (y < 0 || y >= t.out.h) || (codec.x < 0 || codec.x >= t.out.w) || (codec.mask_ptr && (maskval & maskbit));
@@ -1484,7 +1535,18 @@
                 // base-costume.cpp: colour 13 (or every colour, in shadow
                 // mode 0x20) darkens what is underneath through the room's
                 // shadow table
-                if(t.shadow_mode & 0x20) {
+                if(t.akosRendering) {
+                  // base-costume.cpp, AKOS: shadow mode 1 darkens colour
+                  // 13, mode 3 the first eight, through the shadow table
+                  pcolor = t.palette[color];
+                  if(t.shadow_mode == 1 && pcolor == 13 && s._shadowPalette) {
+                    pcolor = s._shadowPalette[dst.readUI8()];
+                    dst.seek(-1);
+                  } else if(t.shadow_mode == 3 && pcolor < 8 && s._shadowPalette) {
+                    pcolor = s._shadowPalette[(pcolor << 8) + dst.readUI8()];
+                    dst.seek(-1);
+                  }
+                } else if(t.shadow_mode & 0x20) {
                   pcolor = s._shadowPalette[dst.readUI8()];
                   dst.seek(-1);
                 } else {
@@ -1507,7 +1569,7 @@
               height = t.height;
               y = codec.y;
               scaleIndexY = t.scaleIndexY;
-              if(t.scaleX == 255 || scale_table[t.scaleIndexX & 0xFF] < t.scaleX) {
+              if(t.scaleX == 255 || tbl[t.scaleIndexX & im] < t.scaleX) {
                 codec.x += codec.scaleXstep;
                 if(codec.x < 0 || codec.x >= t.out.w)
                   return;
