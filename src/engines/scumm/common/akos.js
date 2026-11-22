@@ -576,8 +576,10 @@
     function maskRow(y) {
       return s._gdi.getMaskBuffer(Math.floor(s._virtscreens[0].xstart / 8), y, t.zbuf);
     }
+    // (the mask buffer is a WritableStream: an array of one-character strings)
     function masked(row, x) {
-      return row && (row.readByteAt(row.offset + (x >> 3)) & (0x80 >> (x & 7)));
+      var v = row && row.buffer[row.offset + (x >> 3)];
+      return v && (v.charCodeAt(0) & (0x80 >> (x & 7)));
     }
     function shade(c, x, y) {
       var shadow = s._shadowPalette;
