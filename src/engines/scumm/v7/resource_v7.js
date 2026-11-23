@@ -102,6 +102,9 @@
       t.scummVar("v6_emsspace", 10000);
       t.scummVar("num_global_objs", t._nums.global_objects - 1);
       t.scummVar("default_talk_delay", 60);
+      // scumm.cpp syncSoundSettings: voice and text (1), as ScummVM with
+      // subtitles on
+      t.scummVar("voice_mode", 1);
     },
 
     // object.cpp resetRoomObject, v7: the code header has the number, the

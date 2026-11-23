@@ -753,7 +753,10 @@
 
     t.renderBoxesUnderVerbs();
     t.drawVerbs();
+    // v7: the strings the scripts queued this frame (v7/string_v7.js)
+    if(t.drawBlastTexts) t.drawBlastTexts();
     t.renderTexts();
+    if(t.clearBlastTextGlyphs) t.clearBlastTextGlyphs();
 
     t.animateCursor();
 

@@ -126,6 +126,8 @@ var NUM_SENTENCE = 6;
       this._game = game;
       this._version = version || 5;
       this.applyVersion(this._version);
+      // scumm.cpp: "owned by the room" is 0xFF from v7 on, 0x0F before
+      OF_OWNER_ROOM = this._version >= 7 ? 0xFF : 0x0F;
       // v7 runs v6's opcodes: ScummVM keeps its differences inside them
       this._opcodes = this._opcodeTables[this._version] || (this._version == 7 && this._opcodeTables[6]);
       if(!this._opcodes) error("SCUMM v" + this._version + " games are not supported yet");
@@ -231,6 +233,9 @@ var NUM_SENTENCE = 6;
         t.processInput();
         return;
       }
+
+      // scumm.cpp: v7 empties its queue of strings at the start of a frame
+      if(t.removeBlastTexts) t.removeBlastTexts();
 
       t.scummVar("timer", delta);
       t.scummVar("timer_total", t.scummVar("timer_total") + delta);

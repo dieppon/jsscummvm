@@ -711,8 +711,10 @@
         break;
       case 16:
       case 17:
-        // enqueueText: v7 text drawn by the engine, not done yet
-        log("o6_kernelSetFunctions: enqueueText not done (" + args[0] + ")");
+        // a string the script draws this frame: VAR_STRING2DRAW's, centred
+        // (16) or not (17)
+        s.enqueueText(s.getStringFromArray(s.scummVar("string2draw")), args[3], args[4], args[2], args[1],
+                      args[0] == 16 ? 1 : 0);
         break;
       case 20:
         // iMUSE Digital's radio chatter: no iMUSE Digital yet
