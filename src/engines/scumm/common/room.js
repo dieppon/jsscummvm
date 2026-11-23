@@ -169,10 +169,12 @@
     searchptr = roomptr.newRelativeStream(8);
     while(searchptr.findNext(MKID_BE("LSCR"))) {
       // searchptr.seek(8);
-      id = searchptr.readUI8();
-      searchptr.seek(-5);
+      // room.cpp: v7 numbers them from 2000, in a word, the code after it
+      var idSize = t._version >= 7 ? 2 : 1;
+      id = idSize == 2 ? searchptr.readUI16() : searchptr.readUI8();
+      searchptr.seek(-4 - idSize);
       var size = searchptr.readUI32(true);
-      t._localScriptOffsets[id - t._nums['global_scripts']] = searchptr.offset + 1;
+      t._localScriptOffsets[id - t._nums['global_scripts']] = searchptr.offset + idSize;
       searchptr.seek(size - 8);
     }
 

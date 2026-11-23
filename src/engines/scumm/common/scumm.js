@@ -253,7 +253,9 @@ var NUM_SENTENCE = 6;
       t._talkDelay -= delta;
       if(t._talkDelay < 0) t._talkDelay = 0;
 
-      this.processInput();
+      // scumm.cpp: v7 reads the input at the end of the frame, after
+      // drawing, so a click reaches the scripts a frame later than in v6
+      if(t._version < 7) this.processInput();
       t.updateScummVars();
       if(t._completeScreenRedraw) {
         // Draw Verbs
@@ -262,7 +264,7 @@ var NUM_SENTENCE = 6;
       }
 
       t.runAllScripts();
-      t.checkExecVerbs();
+      if(t._version < 7) t.checkExecVerbs();
       t.checkAndRunSentenceScript();
 
       if(t.shouldQuit()) {
@@ -316,6 +318,11 @@ var NUM_SENTENCE = 6;
       // scumm.cpp sets this at the very end of the frame; everything that
       // asks "did the camera move?" during the frame compares against it
       t._camera.last.x = t._camera.cur.x;
+
+      if(t._version >= 7) {
+        t.processInput();
+        t.checkExecVerbs();
+      }
     },
     updateScummVars: function() {
       var t = this;
@@ -353,6 +360,16 @@ var NUM_SENTENCE = 6;
         key = {code: "Escape", ascii: 27};
       else if(t._leftBtnPressed & MS_CLICKED) t._mouseAndKeyboardStat = MBS_LEFT_CLICK;
       else if(t._rightBtnPressed & MS_CLICKED) t._mouseAndKeyboardStat = MBS_RIGHT_CLICK;
+      // v6 on: whether each button is held down; v7 also whether it was
+      // clicked this frame (Full Throttle's verb coin opens on a hold)
+      if(t._version >= 6) {
+        t.scummVar("leftbtn_hold", (t._leftBtnPressed & MS_DOWN) ? 1 : 0);
+        t.scummVar("rightbtn_hold", (t._rightBtnPressed & MS_DOWN) ? 1 : 0);
+        if(t._version >= 7) {
+          t.scummVar("leftbtn_down", (t._leftBtnPressed & MS_CLICKED) ? 1 : 0);
+          t.scummVar("rightbtn_down", (t._rightBtnPressed & MS_CLICKED) ? 1 : 0);
+        }
+      }
       t._leftBtnPressed  &= ~MS_CLICKED;
       t._rightBtnPressed &= ~MS_CLICKED;
 
