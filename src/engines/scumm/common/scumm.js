@@ -226,7 +226,8 @@ var NUM_SENTENCE = 6;
 
       // A room transition is playing, the save menu is open, or a CD track
       // is being fetched (sound.js loadCDTrack): the game waits
-      if(t._effectBusy || t._menuOpen || t._cdHold) return;
+      // or a SMUSH movie is playing (v7/smush.js)
+      if(t._effectBusy || t._menuOpen || t._cdHold || t._smushActive) return;
 
       // Paused: only watch for the key that ends it
       if(t._paused) {
@@ -379,6 +380,14 @@ var NUM_SENTENCE = 6;
       t._rightBtnPressed &= ~MS_CLICKED;
 
       if(key) t.processKeyboard(key);
+
+      // input.cpp ScummEngine_v7::processInput: Esc ended a movie (v7/
+      // smush.js), so the cutscene it is in ends too
+      if(t._version >= 7 && t._skipVideo && !t._smushActive) {
+        t.abortCutscene();
+        t._mouseAndKeyboardStat = 27;
+        t._skipVideo = false;
+      }
     },
     // input.cpp processKeyboard, without ScummVM's own menus
     processKeyboard: function(key) {

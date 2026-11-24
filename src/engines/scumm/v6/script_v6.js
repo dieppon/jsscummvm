@@ -693,10 +693,19 @@
         s.grabCursor(args[1], args[2], args[3], args[4]);
         break;
       case 6:
-        // a SMUSH movie (the name in VAR_VIDEONAME), or with args[1] set
-        // FT's action scenes: there is no player for them yet, so the game
-        // goes on as if each had played (ScummVM's _skipVideo)
-        log("o6_kernelSetFunctions: SMUSH movie skipped (no player yet)");
+        // a SMUSH movie, the name in VAR_VIDEONAME (v7/smush.js): the game
+        // holds while it plays, and the script goes on after it next frame.
+        // With args[1] set, FT's action scenes (INSANE): there is no player
+        // for them yet, so the game goes on as if each had played
+        // (ScummVM's _skipVideo)
+        if (args[1] == 0) {
+          if (s._skipVideo) break;
+          s._smushCaller = s._vm.slot[s._currentScript] && s._vm.slot[s._currentScript].number;
+          s.playSmush(s.getStringFromArray(s.scummVar("videoname")));
+          if (s._smushActive) breakHere();
+        } else {
+          log("o6_kernelSetFunctions: INSANE scene skipped (no player yet)");
+        }
         break;
       case 12:
         s.setCursorFromImg(args[1], -1, args[2]);

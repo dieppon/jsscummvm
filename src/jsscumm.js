@@ -112,7 +112,8 @@ function assert(condition) {
     // The cursor goes on last, onto the visible canvas rather than the
     // buffer, so it can be moved by calling present() again without
     // smearing and without waiting for the next engine frame.
-    if (e && e.drawCursorTo) {
+    // (none while a movie plays: smush_player.cpp hides it)
+    if (e && e.drawCursorTo && !e._smushActive) {
       e.drawCursorTo(t.displayContext,
                      t.canvas.width / t.width,
                      t.canvas.height / t.height);

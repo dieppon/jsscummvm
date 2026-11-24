@@ -299,6 +299,18 @@
     return t.tracks[track];
   };
 
+  // Any other file of the game's, by its name (in whichever folder), read
+  // from the archive when it is wanted: v7's movies. Resolves to its bytes,
+  // or null if the archive has no such file.
+  Source.prototype.readFile = function (name) {
+    var lower = name.toLowerCase(), i, e;
+    for (i = 0; i < this.archive.entries.length; i++) {
+      e = this.archive.entries[i];
+      if (!junk(e.name) && base(e.name).toLowerCase() == lower) return this.archive.read(e);
+    }
+    return Promise.resolve(null);
+  };
+
   // Find a game in the feed, open its archive and read its data files.
   // report(text, fraction) tells how it is going; fraction is for a bar,
   // undefined while there is none to draw. Resolves when the engine can
