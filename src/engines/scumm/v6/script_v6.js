@@ -703,8 +703,11 @@
           s._smushCaller = s._vm.slot[s._currentScript] && s._vm.slot[s._currentScript].number;
           s.playSmush(s.getStringFromArray(s.scummVar("videoname")));
           if (s._smushActive) breakHere();
-        } else {
-          log("o6_kernelSetFunctions: INSANE scene skipped (no player yet)");
+        } else if (s._game == "ft" && !s._skipVideo) {
+          // insane/: the scene runs until it is won or lost, its result in
+          // the array the scripts read
+          s.playInsaneScene();
+          if (s._smushActive) breakHere();
         }
         break;
       case 12:

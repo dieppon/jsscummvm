@@ -38,7 +38,7 @@
         color = src[p++];
         dst.fill(color, d, d + num);
       } else {
-        dst.set(src.subarray(p, p + num), d);
+        if (d >= 0 && d + num <= dst.length) dst.set(src.subarray(p, p + num), d);
         p += num;
       }
       d += num;
@@ -66,6 +66,37 @@
       d += pitch;
     }
   }
+
+  // A stream over bytes with Common::SeekableReadStream's names, for the
+  // ports that read chunks the way ScummVM does (INSANE's IACT and SKIP)
+  function SmushStream(bytes, start, end) {
+    this.bytes = bytes;
+    this.start = start || 0;
+    this.end = end === undefined ? bytes.length : end;
+    this.p = this.start;
+  }
+  SmushStream.prototype = {
+    pos: function() { return this.p - this.start; },
+    size: function() { return this.end - this.start; },
+    eos: function() { return this.p >= this.end; },
+    seek: function(off, whence) {
+      this.p = whence == 1 ? this.p + off : whence == 2 ? this.end + off : this.start + off;
+    },
+    skip: function(n) { this.p += n; },
+    readByte: function() { return this.bytes[this.p++]; },
+    readSByte: function() { var v = this.bytes[this.p++]; return v > 127 ? v - 256 : v; },
+    readUint16LE: function() { var v = le16(this.bytes, this.p); this.p += 2; return v; },
+    readSint16LE: function() { var v = les16(this.bytes, this.p); this.p += 2; return v; },
+    readUint16BE: function() { var v = be16(this.bytes, this.p); this.p += 2; return v; },
+    readSint16BE: function() { var v = be16(this.bytes, this.p); this.p += 2; return v & 0x8000 ? v - 0x10000 : v; },
+    readUint32LE: function() { var v = le32(this.bytes, this.p); this.p += 4; return v; },
+    readSint32LE: function() { var v = le32(this.bytes, this.p) | 0; this.p += 4; return v; },
+    readUint32BE: function() { var v = be32(this.bytes, this.p); this.p += 4; return v; },
+    readSint32BE: function() { var v = be32(this.bytes, this.p) | 0; this.p += 4; return v; },
+    // the next n bytes, as a view
+    read: function(n) { var v = this.bytes.subarray(this.p, this.p + n); this.p += n; return v; }
+  };
+  s.SmushStream = SmushStream;
 
   // --- codec 37: 4x4 blocks copied from the previous frame or filled -----
 
@@ -489,6 +520,25 @@
     }
   }
 
+  // NutRenderer::drawFrame: a glyph as a picture (INSANE's icons and
+  // Ben's cut-ins), its 0 and 231 transparent
+  NutFont.prototype.drawFrame = function(dst, c, x, y, pitch) {
+    var g = this.chars[c], width, height, minX, minY, tx, ty, v;
+    if (!g) return;
+    if (pitch == -1 || !pitch) pitch = WIDTH;
+    width = Math.min(g.width, WIDTH - x);
+    height = Math.min(g.height, HEIGHT - y);
+    minX = x < 0 ? -x : 0;
+    minY = y < 0 ? -y : 0;
+    if (height <= 0 || width <= 0) return;
+    for (ty = minY; ty < height; ty++) {
+      for (tx = minX; tx < width; tx++) {
+        v = g.src[ty * g.width + tx];
+        if (v != 231 && v) dst[pitch * (y + ty) + x + tx] = v;
+      }
+    }
+  };
+  NutFont.prototype.getNumChars = function() { return this.chars.length; };
   NutFont.prototype.getCharWidth = function(c) { return c < this.chars.length ? this.chars[c].width : 0; };
   NutFont.prototype.getCharHeight = function(c) { return c < this.chars.length ? this.chars[c].height : this.fontHeight; };
 
@@ -712,15 +762,22 @@
   }
 
   // play: from the file's bytes; done() once it has ended
-  SmushPlayer.prototype.play = function(name, data, speed, strings, fonts, done) {
+  // play: the strings and fonts set beforehand (setupAnim); the file is
+  // read as the first seek. done() once it has ended.
+  SmushPlayer.prototype.play = function(name, speed, offset, startFrame, done) {
     var t = this;
-    t.strings = strings;
-    t.fonts = fonts;
     t.name = name;
-    t.base = data;
-    t.baseSize = be32(data, 4);
-    t.pos = 8;
-    t.frame = 0;
+    t.base = null;
+    // play(): the file is opened by the first parseNextFrame, as a seek
+    t._seekFile = name;
+    t._seekPos = offset || 0;
+    t._seekFrame = startFrame || 0;
+    t._skipPalette = false;
+    t._skipNext = false;
+    t._width = WIDTH;
+    t._height = HEIGHT;
+    t.frame = startFrame || 0;
+    t.startFrame = t.frame;
     t.speed = speed;
     t.endOfFile = false;
     t.storeFrame = false;
@@ -736,6 +793,8 @@
     t.pauseTime = 0;
     t.pausedAt = 0;
     t.skipped = 0;
+    t.waiting = false;
+    t.vm._smushVideoShouldFinish = false;
     t.tick();
   };
 
@@ -754,13 +813,18 @@
     }
     now = Date.now() - t.pauseTime;
     elapsed = now - t.startTime;
-    if (elapsed >= t.frame * 1000 / t.speed) {
-      skipFrame = elapsed >= (t.frame + 1) * 1000 / t.speed;
+    if (t.waiting) {
+      // a file being read for a seek: the movie's clock stops meanwhile
+      t.timer = window.setTimeout(function() { t.tick(); }, 10);
+      return;
+    }
+    if (elapsed >= (t.frame - t.startFrame) * 1000 / t.speed) {
+      skipFrame = elapsed >= (t.frame + 1 - t.startFrame) * 1000 / t.speed;
       t.parseNextFrame();
     }
     t.checkKeys();
     if (t.palDirty) {
-      t.setPalette();
+      t.applyPalette();
       skipFrame = false;
     }
     if (skipFrame) {
@@ -772,8 +836,8 @@
       t.show();
       t.updateNeeded = false;
     }
-    if (t.endOfFile || t.shouldFinish) {
-      if (t.shouldFinish) t.audio.stop();
+    if (t.endOfFile || t.shouldFinish || vm._smushVideoShouldFinish) {
+      if (!t.endOfFile) t.audio.stop();
       t.release();
       return;
     }
@@ -789,7 +853,9 @@
     var vm = this.vm, key;
     while ((key = vm._keyQueue.shift())) {
       if (key.ascii != 27 || vm.scummVar("cutsceneexit_key") == 0) continue;
-      this.shouldFinish = true;
+      // FT hands Esc to INSANE, which ends the movie unless a scene runs
+      if (vm._game == "ft" && vm._insane) vm._insane.escapeKeyHandler();
+      else this.shouldFinish = true;
       vm._skipVideo = !(vm._game == "ft" && vm._currentRoom == 6 && (vm._smushCaller == 64 || vm._smushCaller == 65));
     }
   };
@@ -804,7 +870,8 @@
     if (done) done();
   };
 
-  SmushPlayer.prototype.setPalette = function() {
+  // the palette as the screen's colours
+  SmushPlayer.prototype.applyPalette = function() {
     var t = this, i;
     t.rgba = t.rgba || new Uint32Array(256);
     for (i = 0; i < 256; i++)
@@ -829,8 +896,54 @@
     ScummVM.present();
   };
 
+  // seekSan: where parseNextFrame goes next -- another file (file given)
+  // or this one, from `pos`, the frame counter then contFrame
+  SmushPlayer.prototype.seekSan = function(file, pos, contFrame) {
+    this._seekFile = file || "";
+    this._seekPos = pos;
+    this._seekFrame = contFrame;
+    this.pauseTime = 0;
+  };
+
+  // the start of parseNextFrame: a seek waiting to be done. False while
+  // its file is still being read.
+  SmushPlayer.prototype.doSeek = function() {
+    var t = this, data, size, type, sub;
+    if (t._seekFile) {
+      data = t.vm.readSmushFile(t._seekFile);
+      if (!data) {
+        if (data === null) { log("SMUSH: " + t._seekFile + " not found"); t.endOfFile = true; return false; }
+        t.waiting = true;
+        t.vm.fetchSmushFile(t._seekFile).then(function() { t.waiting = false; });
+        return false;
+      }
+      t.base = data;
+      t.name = t._seekFile;
+      t.baseSize = be32(data, 4);
+      if (t._seekPos > 0) {
+        // the palette and the number of frames are in the header
+        type = tag(data, 8);
+        size = be32(data, 12);
+        if (type == "AHDR") t.handleAnimHeader(data, 16, size);
+        t._seekPos -= 8;
+      }
+      t._skipPalette = false;
+    } else {
+      t._skipPalette = true;
+    }
+    t.pos = t._seekPos + 8;
+    t.frame = t._seekFrame;
+    t.startFrame = t.frame;
+    t.startTime = Date.now();
+    t.pauseTime = 0;
+    t._seekPos = -1;
+    return true;
+  };
+
   SmushPlayer.prototype.parseNextFrame = function() {
-    var t = this, b = t.base, type, size, offset;
+    var t = this, b, type, size, offset;
+    if (t._seekPos >= 0 && !t.doSeek()) return;
+    b = t.base;
     if (t.pos + 8 > b.length) { t.endOfFile = true; return; }
     type = tag(b, t.pos);
     size = be32(b, t.pos + 4);
@@ -843,7 +956,8 @@
     if (type == "AHDR") t.handleAnimHeader(b, offset, size);
     else if (type == "FRME") t.handleFrame(b, offset, size);
     else { log("SMUSH: unknown chunk " + type + " in " + t.name); t.endOfFile = true; return; }
-    t.pos = offset + size;
+    // (a seek during the frame has set where to go next)
+    if (t._seekPos < 0) t.pos = offset + size;
   };
 
   SmushPlayer.prototype.handleAnimHeader = function(b, p, size) {
@@ -851,14 +965,18 @@
     t.nbframes = le16(b, p + 2);
     if (major > 1) {
       speed = le16(b, p + 6 + 0x300);
-      if (speed) t.speed = speed;
+      if (speed && !(t._curVideoFlags & 8)) t.speed = speed;
     }
-    t.pal.set(b.subarray(p + 6, p + 6 + 0x300));
-    t.palDirty = true;
+    if (!t._skipPalette) {
+      t.pal.set(b.subarray(p + 6, p + 6 + 0x300));
+      t.palDirty = true;
+    }
   };
 
   SmushPlayer.prototype.handleFrame = function(b, p, frameSize) {
-    var t = this, type, size, offset;
+    var t = this, type, size, offset, ins = t._insanity && t.vm._insane, st;
+    t._skipNext = false;
+    if (ins) ins.procPreRendering(t.dst);
     while (frameSize > 0) {
       if (frameSize < 8) break;
       type = tag(b, p);
@@ -866,6 +984,7 @@
       offset = p + 8;
       switch (type) {
         case "NPAL":
+          if (t._skipPalette) break;
           t.pal.set(b.subarray(offset, offset + 0x300));
           t.palDirty = true;
           break;
@@ -880,6 +999,16 @@
           break;
         case "STOR":
           t.storeFrame = true;
+          break;
+        case "IACT":
+          // not FT's sound (code 8, flags 46): INSANE's
+          st = new SmushStream(b, offset, offset + size);
+          var code = st.readUint16LE(), fl = st.readUint16LE(), unknown = st.readSint16LE(), userId = st.readUint16LE();
+          if (!(code == 8 && fl == 46) && t.vm._insane)
+            t.vm._insane.procIACT(t.dst, 0, 0, 0, st, size - 8, 0, code, fl, unknown, userId);
+          break;
+        case "SKIP":
+          if (t.vm._insane) t.vm._insane.procSKIP(size, new SmushStream(b, offset, offset + size));
           break;
         case "FTCH":
           if (t.frameBuffer) t.dst.set(t.frameBuffer);
@@ -896,6 +1025,7 @@
       p = offset + size;
       if (size & 1) { p++; frameSize--; }
     }
+    if (ins) ins.procPostRendering(t.dst, 0, 0, 0, t.frame, t.nbframes - 1);
     t.updateNeeded = true;
     t.frame++;
   };
@@ -957,9 +1087,12 @@
   SmushPlayer.prototype.handleFrameObject = function(b, p, size) {
     var t = this, codec = le16(b, p), left = les16(b, p + 2), top = les16(b, p + 4),
         width = le16(b, p + 6), height = le16(b, p + 8), src = p + 14;
+    if (t._skipNext) { t._skipNext = false; return; }
     // decodeFrameObject: outside the insane scenes, frames other than the
-    // screen's size are left out
-    if (width != WIDTH || height != HEIGHT) return;
+    // screen's size are left out; in them, smaller ones are overlays
+    if (height > HEIGHT || width > WIDTH) return;
+    if (!t._insanity && (width != WIDTH || height != HEIGHT)) return;
+    if (!width || !height) return;
     switch (codec) {
       case 1:
       case 3:
@@ -969,7 +1102,8 @@
         decodeUncompressed(t.dst, b, src, left, top, width, height, WIDTH);
         break;
       case 37:
-        if (!t.deltaBlocks) t.deltaBlocks = new DeltaBlocks(width, height);
+        if (!t.deltaBlocks || t.deltaBlocks.width != width || t.deltaBlocks.height != height)
+          t.deltaBlocks = new DeltaBlocks(width, height);
         t.deltaBlocks.decode(t.dst, b, src);
         break;
       default:
@@ -982,45 +1116,120 @@
     }
   };
 
+  // what INSANE asks of the player (smush_player.cpp)
+  SmushPlayer.prototype.insanity = function(flag) { this._insanity = flag; };
+  SmushPlayer.prototype.setPalette = function(pal) { this.pal.set(pal.subarray(0, 0x300)); this.palDirty = true; };
+  SmushPlayer.prototype.setPaletteValue = function(n, r, g, b) {
+    this.pal[n * 3] = r; this.pal[n * 3 + 1] = g; this.pal[n * 3 + 2] = b;
+    this.palDirty = true;
+  };
+  SmushPlayer.prototype.setCurVideoFlags = function(flags) { this._curVideoFlags = flags; };
+  SmushPlayer.prototype.resetAudioTracks = function() { this.audio.stop(); };
+  // the browser's pointer cannot be moved; INSANE's own idea of it can
+  SmushPlayer.prototype.warpMouse = function(x, y) { this.vm._mouse.x = x; this.vm._mouse.y = y; };
+  SmushPlayer.prototype.getString = function(id) {
+    var str = this.strings && this.strings[id];
+    if (str == null) log("SMUSH: no string " + id);
+    return str == null ? null : str;
+  };
+  SmushPlayer.prototype.getFont = function(n) {
+    var font = this.fonts && this.fonts[n], hardcoded = this.vm._game == "ft" || n != 0;
+    function bytes(str) {
+      var out = [], i;
+      for (i = 0; i < str.length; i++) out.push(str.charCodeAt(i) & 0xFF);
+      out.push(0);
+      return out;
+    }
+    return font && {
+      drawString: function(str, buffer, clip, x, y, col, flags) {
+        new TextRenderer(font, hardcoded).drawString(bytes(str), buffer, clip, x, y, col, flags);
+      },
+      drawStringWrap: function(str, buffer, clip, x, y, col, flags) {
+        new TextRenderer(font, hardcoded).drawStringWrap(bytes(str), buffer, clip, x, y, col, flags);
+      }
+    };
+  };
+
   s.SmushPlayer = SmushPlayer;
+  s.NutFont = NutFont;
+  s.parseSmushStrings = parseStrings;
+  s.smushFontFiles = fontFiles;
+
+  // script_v6.cpp o6_kernelSetFunctions 6: play a movie, holding the game
+  // until it has ended. A movie the archive does not have is passed over,
+  // as ScummVM passes over one it cannot find.
+  // --- the engine's side -----------------------------------------------
+
+  // The movies' files, read from the archive when first wanted and kept:
+  // readSmushFile gives one at once if it is here (null if the archive
+  // has none, undefined while it is not read yet), fetchSmushFile reads it
+  s.readSmushFile = function(name) {
+    var c = this._smushFiles || (this._smushFiles = {});
+    return c[name.toLowerCase()];
+  };
+  s.fetchSmushFile = function(name) {
+    var t = this, c = t._smushFiles || (t._smushFiles = {}), key = name.toLowerCase(),
+        source = ScummVM.source;
+    if (c[key] !== undefined) return Promise.resolve(c[key]);
+    if (!source || !source.readFile) return Promise.resolve(c[key] = null);
+    return source.readFile(key).then(function(d) { return (c[key] = d || null); },
+                                    function() { return (c[key] = null); });
+  };
+  s.forgetSmushFile = function(name) {
+    if (this._smushFiles) delete this._smushFiles[name.toLowerCase()];
+  };
+
+  // the movie fonts (getFont), read once
+  s.loadSmushFonts = function() {
+    var t = this;
+    return t._smushFonts || (t._smushFonts = Promise.all(fontFiles(t._game).map(function(f) {
+      return t.fetchSmushFile(f).then(function(d) { return d ? new NutFont(d) : null; });
+    })));
+  };
+
+  s.smushPlayer = function() {
+    return this._smushPlayer || (this._smushPlayer = new SmushPlayer(this));
+  };
+
+  // the game holds while a movie plays; afterwards, as smush_player.cpp
+  // release leaves it, the room is drawn afresh
+  s.smushStarted = function() {
+    this._smushActive = true;
+    this._smushVideoShouldFinish = false;
+  };
+  s.smushEnded = function() {
+    var t = this;
+    t._smushActive = false;
+    t._fullRedraw = true;
+    if (t.setDirtyColors) t.setDirtyColors(0, 255);
+    t._lastWaitTime = ScummVM.system.getMillis();
+    // clicks during the movie went to it (play() reads the input each turn)
+    t._leftBtnPressed &= ~MS_CLICKED;
+    t._rightBtnPressed &= ~MS_CLICKED;
+  };
 
   // script_v6.cpp o6_kernelSetFunctions 6: play a movie, holding the game
   // until it has ended. A movie the archive does not have is passed over,
   // as ScummVM passes over one it cannot find.
   s.playSmush = function(filename) {
-    var t = this, name = filename.replace(/^.*[\/\\]/, ""), speed = t._smushFrameRate,
-        source = ScummVM.source;
+    var t = this, name = filename.replace(/^.*[\/\\]/, "").toLowerCase(), speed = t._smushFrameRate,
+        player = t.smushPlayer();
     if (!(speed > 0)) speed = t._game == "ft" ? 10 : 12;
-    if (!source || !source.readFile) { log("SMUSH: no files to play " + name + " from"); return; }
-    t._smushActive = true;
-    t._smushPlayer = t._smushPlayer || new SmushPlayer(t);
-    function finish() {
-      t._smushActive = false;
-      // smush_player.cpp release: the room is drawn afresh
-      t._fullRedraw = true;
-      if (t.setDirtyColors) t.setDirtyColors(0, 255);
-      t._lastWaitTime = _system.getMillis();
-      // clicks during the movie went to it (play() reads the input each turn)
-      t._leftBtnPressed &= ~MS_CLICKED;
-      t._rightBtnPressed &= ~MS_CLICKED;
-    }
-    // the movie, its strings (setupAnim: the .trs of the same name) and
-    // the fonts, read before it starts: the archive gives files only as
-    // promises, and the movie cannot wait in the middle of a frame
-    t._smushFonts = t._smushFonts || Promise.all(fontFiles(t._game).map(function(f) {
-      return source.readFile(f).then(function(d) { return d ? new NutFont(d) : null; }, function() { return null; });
-    }));
-    Promise.all([source.readFile(name), source.readFile(name.replace(/\.[^.]*$/, "") + ".trs"), t._smushFonts]).then(function(got) {
-      var data = got[0];
-      if (!data || data.length < 16 || tag(data, 0) != "ANIM") {
-        log("SMUSH: " + name + " not found");
-        finish();
-        return;
-      }
-      t._smushPlayer.play(name, data, speed, got[1] ? parseStrings(got[1]) : null, got[2], finish);
+    t.smushStarted();
+    player.insanity(false);
+    // setupAnim: the .trs of the same name; then the movie, the fonts read
+    // before it starts (a frame cannot wait for them)
+    Promise.all([t.fetchSmushFile(name.replace(/\.[^.]*$/, "") + ".trs"), t.loadSmushFonts(),
+                 t.fetchSmushFile(name)]).then(function(got) {
+      player.strings = got[0] ? parseStrings(got[0]) : null;
+      player.fonts = got[1];
+      player.play(name, speed, 0, 0, function() {
+        t.forgetSmushFile(name);
+        t.smushEnded();
+      });
     }).catch(function(err) {
       log("SMUSH: " + name + ": " + err.message);
-      finish();
+      t.smushEnded();
     });
   };
 })();
