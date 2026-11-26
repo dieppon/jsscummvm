@@ -1126,7 +1126,12 @@
   SmushPlayer.prototype.setCurVideoFlags = function(flags) { this._curVideoFlags = flags; };
   SmushPlayer.prototype.resetAudioTracks = function() { this.audio.stop(); };
   // the browser's pointer cannot be moved; INSANE's own idea of it can
-  SmushPlayer.prototype.warpMouse = function(x, y) { this.vm._mouse.x = x; this.vm._mouse.y = y; };
+  // INSANE steers by moving the pointer; ScummVM's real pointer stops at
+  // the screen's edges, so the position read back on the next frame does too
+  SmushPlayer.prototype.warpMouse = function(x, y) {
+    this.vm._mouse.x = Math.max(0, Math.min(this._width - 1, x));
+    this.vm._mouse.y = Math.max(0, Math.min(this._height - 1, y));
+  };
   SmushPlayer.prototype.getString = function(id) {
     var str = this.strings && this.strings[id];
     if (str == null) log("SMUSH: no string " + id);
