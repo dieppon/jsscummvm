@@ -18,7 +18,7 @@
     var t = this;
     t._curPalIndex = palindex;
     log("setCurrentPalette");
-    pals = t.getPalettePtr(t._curPalIndex, t._roomResource);
+    var pals = t.getPalettePtr(t._curPalIndex, t._roomResource);
     t.setPaletteFromPtr(pals);
   };
 

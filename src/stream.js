@@ -24,20 +24,20 @@
   };
   ScummVM.Stream.prototype = {
     newStream: function(offset, size) {
-      stream = new ScummVM.Stream(this.buffer.substring(offset, offset+size), this.filename);
+      var stream = new ScummVM.Stream(this.buffer.substring(offset, offset+size), this.filename);
       stream.encByte = this.encByte;
       debug(7, "New Stream "+this.filename+" at offset "+offset+" total size "+this.length+" stream size "+stream.length);
       return stream;
     },
     newAbsoluteStream: function(offset) {
-      stream = new ScummVM.Stream(this.buffer, this.filename, this.length);
+      var stream = new ScummVM.Stream(this.buffer, this.filename, this.length);
       stream.offset = offset;
       stream.encByte = this.encByte;
       debug(7, "New absolute Stream "+this.filename+" at offset "+stream.offset+" total size "+stream.length);
       return stream;
     },
     newRelativeStream: function(offset) {
-      stream = new ScummVM.Stream(this.buffer, this.filename, this.length);
+      var stream = new ScummVM.Stream(this.buffer, this.filename, this.length);
       stream.offset = this.offset;
       stream.encByte = this.encByte;
       if(offset)
@@ -125,7 +125,7 @@
       return this;
     },
     findNext: function(tag) {
-      var t = this, oldoff = t.offset, rtag;
+      var t = this, oldoff = t.offset, rtag, size;
       while((rtag = t.readUI32(true)) != tag) {
         if(t.offset >= t.length) {
           t.seek(oldoff, true); return false;
@@ -143,7 +143,7 @@
   };
   ScummVM.WritableStream.prototype = {
     newRelativeStream: function(offset) {
-      stream = new ScummVM.WritableStream(this.buffer, this.length);
+      var stream = new ScummVM.WritableStream(this.buffer, this.length);
       stream.offset = this.offset;
       stream.encByte = this.encByte;
       if(offset)
@@ -159,7 +159,7 @@
       this.offset++;
     },
     readUI8: function() {
-      val = this.buffer[this.offset++];
+      var val = this.buffer[this.offset++];
       return val ? val.charCodeAt(0) : 0;
     },
     toStr: function() {

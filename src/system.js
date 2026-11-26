@@ -7,12 +7,11 @@
     clone: function(obj) {
       var clone = {};
       clone.prototype = obj.prototype;
-      for (property in obj) clone[property] = obj[property];
+      for (var property in obj) clone[property] = obj[property];
       return clone;
     },
     getMillis: function() {
-      d = new Date();
-      return d.getTime();
+      return Date.now();
     },
     // The game's files, read out of its archive already (feed.js)
     loadGameFiles: function(game, file_nos, callback) {
@@ -32,19 +31,19 @@
         return;
       }
       // v7's are <game>.LA0 and .LA1, not XOR-ed
-      for(i = 0; i < file_nos.length; i++) {
+      for(var i = 0; i < file_nos.length; i++) {
         if(src.version >= 7) ScummVM.engine.setFile(file_nos[i], game + ".la" + file_nos[i], src.files[file_nos[i]], 0);
         else ScummVM.engine.setFile(file_nos[i], game + ".00" + file_nos[i], src.files[file_nos[i]]);
       }
       if(callback) callback();
     },
     xorString: function(str, encByte) {
-      stream = new ScummVM.Stream(str, "", str.length);
+      var stream = new ScummVM.Stream(str, "", str.length);
       stream.encByte = encByte;
       return stream.readString(str.length);
     },
     MKID_BE: function(id) {
-      s = new ScummVM.Stream(id, "", 4);
+      var s = new ScummVM.Stream(id, "", 4);
       return s.readUI32(true);
     },
     reverse_MKID: function(value) {

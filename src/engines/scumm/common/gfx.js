@@ -61,7 +61,7 @@
     t.dbObjectMode = 2 << 2;
 
     t.drawBitmap = function(src, vs, x, y, width, height, stripnr, numstrip, flag) {
-      var vm = t.engine, dst, limit, numstrip, sx, frontBuf, transpStrip, offset;
+      var vm = t.engine, dst, limit, numstrip, sx, frontBuf, transpStrip, offset, k;
       var smap_ptr = vm.findResource(_system.MKID_BE("SMAP"), src), tmsk_ptr = vm.findResource(_system.MKID_BE("TMSK"), src), numzbuf = 0, zplane_list = [];
 
       zplane_list = t.getZPlanes(src, false);
@@ -220,7 +220,7 @@
         b = src.readUI8();
         if(b & 0x80) {
           b &= 0x7F;
-          c = src.readUI8();
+          var c = src.readUI8();
           do {
             orByte(c);
             dst.seek(t.numStrips - 1);
@@ -242,7 +242,7 @@
         b = src.readUI8();
         if(b & 0x80) {
           b &= 0x7F;
-          c = src.readUI8();
+          var c = src.readUI8();
           do {
             dst.writeUI8(c);
             dst.seek(t.numStrips - 1);
@@ -528,7 +528,7 @@
       var i = 0;
       do {
         for(i = 0; i < 8; i++) {
-          c = src.readUI8();
+          var c = src.readUI8();
           dst.writeUI8(c);
         }
         if(height > 1) {
@@ -776,7 +776,7 @@
   s.drawStripToScreen = function(vs, x, width, top, bottom) {
     var t = this, y, height,
         ctx = ScummVM.context,
-        pal = t._currentPalette, i, j, scale = ScummVM.scale;
+        pal = t._currentPalette, i, j, scale = ScummVM.scale, src, dst, palcolor, color;
 
     if(bottom <= top || top >= vs.h) return;
     if(width > vs.w - x) width = vs.w - x;

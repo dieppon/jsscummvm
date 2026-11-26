@@ -14,21 +14,15 @@
     var t = this;
     t.engine = engine;
     t.types = {};
-    for(i in resourceTypes) {
-      type = resourceTypes[i];
+    resourceTypes.forEach(function(type) {
       t.types[type] = {mode: 1, num: 0, tags: 0, name:type, address:[], flags: 0, status: 0, roomno: [], roomoffs: []};
-    }
+    });
   }
 
   s.ResourceManager.prototype = {
     validateResource: function(type, index) {
-      for(i in resourceTypes) {
-        t = resourceTypes[i];
-        if(type == t && index < this.types[type].num) {
-          return true;
-        }
-      }
-      return false;
+      var res = resourceTypes.indexOf(type) >= 0 && this.types[type];
+      return !!res && index < res.num;
     },
     createResource: function(type, idx, size, source) {
       var t = this, stream,
@@ -36,10 +30,7 @@
           file = t.engine._file;
 
       if(source == -1) {
-        buf = "";
-        for(i = 0; i < size; i ++) {
-          buf += String.fromCharCode(0);
-        }
+        var buf = "\0".repeat(size);
         stream = new ScummVM.WritableStream(buf, size);
       } else {
         if(source) file = source;
@@ -101,7 +92,7 @@
 
   s.generateFilename = function(room) {
     var res = this._res.types["room"];
-    diskNumber = room > 0 ? res.roomno[room] : 0;
+    var diskNumber = room > 0 ? res.roomno[room] : 0;
     return this._game + ".00"+diskNumber;
   }
 
@@ -213,6 +204,7 @@
 
   s.readRoomsOffsets = function() {
     var t = this,
+        num, room,
         file = t._files[1],
         res = t._res.types["room"];
     num = file.seek(16, true).readUI8();
@@ -246,6 +238,7 @@
 
   s.openRoom = function(room) {
     var t = this,
+        diskNumber, room_offs, filename,
         file = t._file,
         res = t._res.types["room"];
     if(t._lastLoadedRoom == room)
@@ -422,7 +415,7 @@
   };
 
   s.ensureResourceLoaded = function(type, idx) {
-    var t = this, addr
+    var t = this, addr,
         res = t._res.types[type];
 
     if(type == "room" && idx > 0x0F) {
