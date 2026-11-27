@@ -320,6 +320,11 @@ var NUM_SENTENCE = 6;
 
       // scummLoop_handleSound: the sounds the scripts started this frame
       t.processSound();
+      // ScummEngine_v7::scummLoop_handleSound
+      if (t._imuseDigital) {
+        t._imuseDigital.flushTracks();
+        t._imuseDigital.refreshScripts();
+      }
 
       // scumm.cpp sets this at the very end of the frame; everything that
       // asks "did the camera move?" during the frame compares against it

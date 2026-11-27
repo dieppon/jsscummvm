@@ -87,7 +87,8 @@
       AKC_EndSeq = CM | 0xFF;
 
   var AKQC_PutActorInTheVoid = 1, AKQC_StartSound = 3, AKQC_StartAnimation = 4,
-      AKQC_SetZClipping = 5, AKQC_SetXYOffset = 6;
+      AKQC_SetZClipping = 5, AKQC_SetXYOffset = 6, AKQC_SetSoundVolume = 7,
+      AKQC_SetSoundPan = 8, AKQC_SetSoundPriority = 9;
 
   var AKAT_Empty = 0, AKAT_LoopLayer = 2, AKAT_RunLayer = 3, AKAT_AlwaysRun = 6,
       AKAT_UserConstant = 7, AKAT_DeltaAnim = 8;
@@ -233,7 +234,7 @@
   function increaseAnim(a, limb, aksq, akfo, numakfo) {
     var cost = a.cost, animType = cost.animType[limb], endState = cost.end[limb],
         startState = cost.curpos[limb], curState = startState, skipNextState = false,
-        needRedraw = false, c, counter, guard = 0;
+        needRedraw = false, c, counter, guard = 0, i, j;
     function GB(o) { return B(aksq, curState + o); }
     function GW(o) { return W(aksq, curState + o); }
     function GUW(o) { return UW(aksq, curState + o); }
@@ -330,13 +331,31 @@
         case AKC_Flip:
           a.flip = GW(2) != 0;
           stop = false; break;
+        // the actor's sounds (actorOps SO_SOUND), started, set or softened
+        // through the queue, which hands them to iMUSE Digital
         case AKC_StartSound:
+          i = GB(2) - 1;
+          if (i >= 0 && i < 24) queCommand(AKQC_StartSound, a.number, (a.sounds || [])[i] || 0, 0);
+          stop = false; break;
         case AKC_StartSound_SpecialCase:
+          queCommand(AKQC_StartSound, a.number, (a.sounds || [])[0] || 0, 0);
+          stop = false; break;
         case AKC_StartSoundVar:
+          // (HE 71 and later only)
+          stop = false; break;
         case AKC_SoundStuff:
+          i = GB(2) - 1;
+          if (i >= 0 && i < 8) {
+            j = GB(4);
+            if (j < 1 || j > 3) error("akos_increaseAnim:8 invalid code " + j);
+            else queCommand(j + 6, a.number, (a.sounds || [])[i] || 0, GB(6));
+          }
+          stop = false; break;
         case AKC_SoftSound:
+          queCommand(AKQC_SetSoundPriority, a.number, (a.sounds || [])[GB(2)] || 0, 0);
+          stop = false; break;
         case AKC_SoftVarSound:
-          // v7's sounds are iMUSE Digital's, not done yet
+          queCommand(AKQC_SetSoundPriority, a.number, (a.sounds || [])[a.getAnimVar(GB(2))] || 0, 0);
           stop = false; break;
         case AKC_StartAnim:
           queCommand(AKQC_StartAnimation, a.number, GB(2), 0);
@@ -430,6 +449,7 @@
           a.putActor(0, 0, 0);
           break;
         case AKQC_StartSound:
+          if (q.param1 != 0 && s._imuseDigital) s._imuseDigital.startSfx(q.param1, 63);
           break;
         case AKQC_StartAnimation:
           a.startAnimActor(q.param1);
@@ -441,8 +461,16 @@
           a.heOffsX = q.param1;
           a.heOffsY = q.param2;
           break;
+        case AKQC_SetSoundVolume:
+          if (q.param1 != 0 && s._imuseDigital) s._imuseDigital.setVolume(q.param1, q.param2);
+          break;
+        case AKQC_SetSoundPan:
+          if (q.param1 != 0 && s._imuseDigital) s._imuseDigital.setPan(q.param1, q.param2);
+          break;
+        case AKQC_SetSoundPriority:
+          if (q.param1 != 0 && s._imuseDigital) s._imuseDigital.setPriority(q.param1, q.param2);
+          break;
         default:
-          // 7, 8, 9: iMUSE Digital volume, pan and priority
           break;
       }
     }

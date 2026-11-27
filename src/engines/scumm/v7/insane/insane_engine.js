@@ -2,8 +2,8 @@
  * What Full Throttle's INSANE (the bike scenes, insane/*.js) asks of the
  * engine, as ScummEngine_v7 gives it in ScummVM: its keys, random numbers,
  * actors drawn into the movie's frame, the files it reads up front, and
- * kernel function 6's scene. iMUSE Digital is not here yet, so its sound
- * effects are a silent stand-in.
+ * kernel function 6's scene. Its sound effects go through iMUSE Digital
+ * (imuse_digi/), the engine's _imuseDigital.
  */
 (function() {
   "use strict";
@@ -58,14 +58,6 @@
     return a;
   };
 
-  // iMUSE Digital, not here yet: no sound effects, none running
-  s._imuseDigital = {
-    startSfx: function() {},
-    stopSound: function() {},
-    isSoundRunning: function() { return 0; },
-    setPan: function() {},
-    setPriority: function() {}
-  };
   s._sound = {stopAllSounds: function() { var e = ScummVM.engine; if (e && e.stopAllSounds) e.stopAllSounds(); }};
   s._insaneKeymap = {setEnabled: function() {}};
   s.setInsaneKeymapEnabled = function() {};

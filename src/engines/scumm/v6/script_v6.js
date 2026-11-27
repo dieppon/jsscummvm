@@ -1022,7 +1022,12 @@
     getOwner: function() { s.push(s.getOwner(s.pop()) | 0); },
 
     // v7's sounds are iMUSE Digital's, which is not done yet
-    startSound: function() { var n = s.pop(); if (s._version < 7) s.startSound(n); },
+    startSound: function() {
+      var n = s.pop();
+      // v7's sound effects are iMUSE Digital's, at priority 64
+      if (s._version >= 7) { if (s._imuseDigital) s._imuseDigital.startSfx(n, 64); }
+      else s.startSound(n);
+    },
     stopSound: function() { s.stopSound(s.pop()); },
     startMusic: function() { s.startSound(s.pop()); },
     stopObjectScript: function() { s.stopObjectScript(s.pop()); },

@@ -77,6 +77,8 @@
     t._cdHold = null;
     t._imuse = null;
     t._musicQueue = [];
+    // v7: iMUSE Digital plays the music and sound effects (dimuse_scumm.js)
+    if (t._version >= 7 && t.initDigitalSound) t.initDigitalSound();
   };
 
   // --- AdLib music: OPL2 -> AdLib driver -> iMUSE --------------------------
@@ -522,6 +524,7 @@
 
   s.isSoundRunning = function(sound) {
     var t = this, i, st;
+    if (t._imuseDigital) return t._imuseDigital.isSoundRunning(sound) != 0 ? 1 : 0;
     if (sound == t._currentCDSound) return t.pollCD();
     if (t.isSFXActive(sound)) return 1;
     // 1 playing, 2 queued to start when another tune reaches a marker
@@ -533,6 +536,7 @@
 
   s.stopSound = function(sound) {
     var t = this, i;
+    if (t._imuseDigital) t._imuseDigital.stopSound(sound);
     t.stopCDSound(sound);
     t.stopSFX(sound);
     if (t._imuse) t._imuse.stopSound(sound);
@@ -553,6 +557,7 @@
     t._soundQueue = [];
     for (id in t._sfx) t.stopSFX(id);
     if (t._imuse) t._imuse.stopAllSounds();
+    if (t._imuseDigital) t._imuseDigital.stopAllSounds();
   };
 
   // The save menu holds the game, and this holds its sound with it, as
@@ -565,6 +570,7 @@
     pause = !!pause;
     if (pause == !!t._soundPaused) return;
     t._soundPaused = pause;
+    if (t._imuseDigital) t._imuseDigital.pause(pause);
     if (pause) {
       t._soundPausedAt = now;
       ScummVM.soundSuspended = !!(ctx && ctx.state == "running");
@@ -600,11 +606,20 @@
       t._musicClock = 0;
     }
     t._imuse = null;
+    if (t.shutdownDigitalSound) t.shutdownDigitalSound();
   };
 
   // sound.cpp soundKludge: -1 flushes the queue now; anything else is an
   // iMUSE command, run with the queued sounds
   s.soundKludge = function(list) {
+    var a, i;
+    // v7: the whole list goes to iMUSE Digital, as 16 numbers
+    if (this._imuseDigital) {
+      a = [];
+      for (i = 0; i < 16; i++) a[i] = list[i] || 0;
+      this._imuseDigital.parseScriptCmds.apply(this._imuseDigital, a);
+      return;
+    }
     if (list[0] == -1) this.processSound();
     else this._musicQueue.push(list.slice());
   };
