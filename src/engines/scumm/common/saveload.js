@@ -134,6 +134,8 @@
                 status: freeze(t._cdStatus)};
     // iMUSE's tunes, and what waits on them
     if (t._imuse && t._imuse.saveState) state.imuse = t._imuse.saveState();
+    // iMUSE Digital's music and sound effects (v7)
+    if (t._imuseDigital && t._imuseDigital.saveState) state.imuseDigital = t._imuseDigital.saveState();
     return state;
   };
 
@@ -199,6 +201,9 @@
     t._fullRedraw = true;
     t._bgNeedsRedraw = true;
     t.cameraMoved();
+
+    // iMUSE Digital: the music again from its state, and the effects
+    if (t._imuseDigital && t._imuseDigital.loadState) t._imuseDigital.loadState(state.imuseDigital);
 
     // the tunes, from where they had got to
     if (state.imuse && t.initMusic) {

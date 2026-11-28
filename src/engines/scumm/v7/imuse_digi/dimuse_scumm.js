@@ -60,6 +60,52 @@
   // ScummEngine_v7::isSmushActive
   s.isSmushActive = function() { return !!this._smushActive; };
 
+  /*
+   * Saved games. ScummVM serialises iMUSE Digital whole (cmdsSaveLoad);
+   * this keeps what its loader for older saves keeps -- the music's state,
+   * sequence, cue and attributes, from which the music starts again -- and
+   * the sound effects that were playing (the room's wind and the like),
+   * which start again from the top with their volume and pan.
+   */
+  if (s.IMuseDigital) {
+    s.IMuseDigital.prototype.saveState = function() {
+      var D = s.DiMUSE, sfx = [], tr;
+      for (tr = this._trackList; tr; tr = tr.next) {
+        if (!tr.soundId || tr.soundId == D.kTalkSoundID) continue;
+        if (tr.group == D.DIMUSE_GROUP_MUSIC || tr.group == D.DIMUSE_GROUP_MUSICEFF || tr.group == D.DIMUSE_GROUP_SPEECH) continue;
+        sfx.push({soundId: tr.soundId, priority: tr.priority, vol: tr.vol, pan: tr.pan, group: tr.group});
+      }
+      return {
+        state: this._curMusicState, seq: this._curMusicSeq, cue: this._curMusicCue,
+        nextSeq: this._nextSeqToPlay, radio: !!this._radioChatterSFX,
+        attributes: Array.prototype.slice.call(this._attributes), sfx: sfx
+      };
+    };
+    // dimuse_engine.cpp saveLoadEarly, loading
+    s.IMuseDigital.prototype.loadState = function(st) {
+      var D = s.DiMUSE, i;
+      this.diMUSEStopAllSounds();
+      if (this._filesHandler.closeSoundImmediatelyById) this._filesHandler.closeSoundImmediatelyById(D.kTalkSoundID);
+      if (!st) return;
+      for (i = 0; i < this._attributes.length; i++) this._attributes[i] = (st.attributes && st.attributes[i]) | 0;
+      this._radioChatterSFX = !!st.radio;
+      this._nextSeqToPlay = st.nextSeq | 0;
+      this._curMusicState = 0;
+      this._curMusicSeq = 0;
+      this._curMusicCue = 0;
+      // the sequence first: the state's music only plays when none runs
+      this.scriptSetSequence(st.seq | 0);
+      this.scriptSetState(st.state | 0);
+      if (st.cue) this.scriptSetCuePoint(st.cue);
+      (st.sfx || []).forEach(function(f) {
+        this.diMUSEStartSound(f.soundId, f.priority);
+        this.diMUSESetParam(f.soundId, D.DIMUSE_P_GROUP, f.group);
+        this.diMUSESetParam(f.soundId, D.DIMUSE_P_VOLUME, f.vol);
+        this.diMUSESetParam(f.soundId, D.DIMUSE_P_PAN, f.pan);
+      }, this);
+    };
+  }
+
   // what the engine falls back on if iMUSE Digital cannot start: silence
   var noop = function() { return 0; };
   s.dimuseSilent = {
