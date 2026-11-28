@@ -676,6 +676,38 @@
     return Promise.resolve(buf);
   }
 
+  // An 8-bit unsigned VOC file of a decoded line, as monster.sou has them:
+  // what Full Throttle's iMUSE Digital plays its speech from (a rate byte
+  // over 196 reads as 22050 Hz, the rest as 11025)
+  function makeVOC(buffer) {
+    var data = buffer.getChannelData(0), n = data.length, voc = new Uint8Array(26 + 6 + n + 1),
+        head = "Creative Voice File\x1A", i, v;
+    for (i = 0; i < head.length; i++) voc[i] = head.charCodeAt(i);
+    voc[20] = 26; voc[21] = 0;                       // header size
+    voc[22] = 0x0A; voc[23] = 0x01;                  // version 1.10
+    voc[24] = 0x29; voc[25] = 0x11;                  // ~version + 0x1234
+    voc[26] = 1;                                     // sound data block
+    voc[27] = (n + 2) & 0xFF; voc[28] = ((n + 2) >> 8) & 0xFF; voc[29] = ((n + 2) >> 16) & 0xFF;
+    voc[30] = buffer.sampleRate > 16000 ? 211 : 165; // 256 - 1000000 / rate
+    voc[31] = 0;                                     // 8-bit PCM
+    for (i = 0; i < n; i++) {
+      v = Math.round(data[i] * 128) + 128;
+      voc[32 + i] = v < 0 ? 0 : v > 255 ? 255 : v;
+    }
+    voc[32 + n] = 0;                                 // terminator
+    return voc;
+  }
+
+  // ScummFile, for iMUSE Digital's FT speech: seek and read over bytes
+  function byteFile(bytes) {
+    var pos = 0;
+    return {
+      seek: function(p) { pos = p; },
+      read: function(n) { var r = bytes.subarray(pos, pos + n); pos += r.length; return r; },
+      size: function() { return bytes.length; }
+    };
+  }
+
   // sound.cpp talkSound: queued, and started by processSfxQueues
   s.talkSound = function(offset, length, mode, channel) {
     var t = this;
@@ -689,7 +721,7 @@
   // all -- a line that could not be heard would hold its text up for ever.
   s.startTalkSound = function(offset, length, mode, channel) {
     var t = this, src = ScummVM.source, sp = src && src.game == t._game && src.speech,
-        ctx = ScummVM.audioContext, b, table, e, num = 0, i, start, size, decoding, play;
+        ctx = ScummVM.audioContext, b, table, e, num = 0, i, start, size, decoding, play, dimuse, Off;
     if (!sp || !ctx || ctx.state != "running") return;
     b = sp.bytes;
     if (length > 8) num = (length - 8) >> 1;
@@ -729,12 +761,26 @@
       t._sfxPlays.push(play);
     }
 
-    if (table) decoding = ctx.decodeAudioData(b.slice(start, start + size).buffer);
+    // Full Throttle speaks through iMUSE Digital (sound.cpp startTalkSound
+    // startVoice), which ducks the music under it: the line is decoded at
+    // 22050 Hz and handed over as the VOC file the original has
+    dimuse = mode == DIGI_SND_MODE_TALKIE && t._game == "ft" && t._imuseDigital &&
+             t._imuseDigital !== s.dimuseSilent && t._imuseDigital.startVoiceFile;
+    Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (table) decoding = (dimuse && Off ? new Off(1, 1, 22050) : ctx).decodeAudioData(b.slice(start, start + size).buffer);
     else decoding = decodeVOC(ctx, b, start);
     if (!decoding) { play.done = true; return; }
     decoding.then(function(buffer) {
-      var node;
+      var node, d = t._imuseDigital;
       if (play.done) return;
+      if (dimuse && d === t._imuseDigital) {
+        var voc = makeVOC(buffer);
+        d.startVoiceFile(sp.name || "monster.sou", byteFile(voc), 0, voc.length);
+        play.dimuse = d;
+        play.source = {stop: function() { d.stopSound(s.DiMUSE.kTalkSoundID); }};
+        play.started = ctx.currentTime;
+        return;
+      }
       node = ctx.createBufferSource();
       node.buffer = buffer;
       node.connect(ScummVM.audioOut);
@@ -793,6 +839,10 @@
       if (t._queuedSoundMode & DIGI_SND_MODE_TALKIE) t.startTalkSound(q[2].offset, q[2].length, DIGI_SND_MODE_TALKIE);
       t._queuedSoundMode = 0;
     }
+    // a line iMUSE Digital plays ends when its track does
+    if (t._talkPlay && t._talkPlay.dimuse && !t._talkPlay.done &&
+        !t._talkPlay.dimuse.isSoundRunning(s.DiMUSE.kTalkSoundID))
+      t._talkPlay.done = true;
     act = t.getTalkingActor();
     if ((t._digiSndMode & DIGI_SND_MODE_TALKIE) && act != 0) {
       finished = !t._talkPlay || t._talkPlay.done;
