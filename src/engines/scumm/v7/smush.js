@@ -464,6 +464,44 @@
     this.tracks = {};
   };
 
+  // --- sound through iMUSE Digital (smush_player.h / saud.h) -------------
+  //
+  // With iMUSE Digital running, the SAUD tracks go into SmushPlayer's own
+  // four track buffers, and iMUSE's callback asks for them each feed
+  // (processDispatches), which runs each track's STRK program and mixes its
+  // samples through receiveAudioFromSMUSH -- as in ScummVM. Without iMUSE,
+  // SmushAudio above plays them.
+
+  var SMUSH_MAX_TRACKS = 4, SMUSH_FADE_SIZE = 0xC00;
+  var IS_SFX = 0x00, IS_BKG_MUSIC = 0x40, IS_SPEECH = 0x80;
+  var CHN_BKGMUS = 1, CHN_SPEECH = 2, CHN_OTHER = 3;
+  var GRP_MASTER = 0xFF01, GRP_SFX = 0xFF02, GRP_BKGMUS = 0xFF03, GRP_SPEECH = 0xFF04;
+  var TRK_STATE_INACTIVE = 0, TRK_STATE_PLAYING = 1, TRK_STATE_FADING = 2, TRK_STATE_ENDING = 3;
+  var TRK_TYPE_MASK = 0xC0;
+  var SAUD_OP_INIT = 1, SAUD_OP_UPDATE_HEADER = 2, SAUD_OP_SET_PARAM = 3, SAUD_OP_INCR_PARAM = 4,
+      SAUD_OP_SET_LENGTH = 7, SAUD_OP_COMPARE_GT = 8, SAUD_OP_COMPARE_LT = 9,
+      SAUD_OP_COMPARE_EQ = 10, SAUD_OP_COMPARE_NE = 11;
+  // (SAUD_OP_SET_OFFSET is above; SAUD_OP_STOP, 5, falls to the default)
+  var SAUD_VALUEID_ALL_VOLS = 0xFF, SAUD_VALUEID_TRK_VOL = 0xFE, SAUD_VALUEID_TRK_PAN = 0xFD;
+
+  // C++ integer division, and the int16 the C++ keeps some values in
+  function idiv(a, b) { return (a / b) | 0; }
+  function int16(v) { return (v << 16) >> 16; }
+  // p + n on a byte pointer (a negative n, which the C++ never reaches,
+  // stays at the start rather than wrapping to the end as subarray would)
+  function ptrAdd(p, n) { return p.subarray(n > 0 ? n : 0); }
+  // memcpy(dst + dstOff, src + srcOff, n), kept within both buffers
+  function memcpy(dst, dstOff, src, srcOff, n) {
+    n = Math.min(n, dst.length - dstOff, src.length - srcOff);
+    if (n > 0) dst.set(src.subarray(srcOff, srcOff + n), dstOff);
+  }
+
+  // the engine's iMUSE Digital, if it is the real one (not dimuseSilent)
+  function realDiMUSE(vm) {
+    var d = vm && vm._imuseDigital;
+    return d && s.IMuseDigital && d instanceof s.IMuseDigital ? d : null;
+  }
+
   // --- text: TRS strings in NUT fonts --------------------------------------
 
   // nut_renderer.cpp NutRenderer::loadFont: each glyph a FRME of one FOBJ,
@@ -759,6 +797,35 @@
     t.shiftedDeltaPal = new Int32Array(0x300);
     t.audio = new SmushAudio();
     t.image = null;
+
+    // the constructor's audio part (smush_player.cpp SmushPlayer::SmushPlayer)
+    t._paused = false;
+    t._smushTracks = [];
+    t._smushDispatch = [];
+    for (var i = 0; i < SMUSH_MAX_TRACKS; i++) {
+      t._smushTracks[i] = {blockPtr: null, fadeBuf: null, dataBuf: null, subChunkPtr: null, blockSize: 0,
+                           volume: 0, pan: 0, state: 0, flags: 0, groupId: 0, parsedChunks: 0, dataSize: 0,
+                           availableSize: 0, audioRemaining: 0, sdatSize: 0};
+      t._smushDispatch[i] = {headerPtr: null, dataBuf: null, dataSize: 0, audioRemaining: 0, currentOffset: 0,
+                             sampleRate: 0, state: 0, fadeSampleRate: 0, fadeVolume: 0, fadeRemaining: 0,
+                             volumeStep: 0, elapsedAudio: 0, audioLength: 0};
+    }
+    t._smushMaxFrames = new Int32Array(SMUSH_MAX_TRACKS);
+    t._smushTrackIds = new Int32Array(SMUSH_MAX_TRACKS);
+    t._smushTrackIdxs = new Int32Array(SMUSH_MAX_TRACKS);
+    t._smushAudioTable = new Uint8Array(256);
+    t._smushTrackFlags = new Int32Array(SMUSH_MAX_TRACKS);
+    t._smushTrackVols = new Int32Array(SMUSH_MAX_TRACKS);
+    t._smushNumTracks = 0;
+    t._smushAudioSampleRate = 0;
+    t._gainReductionLowerBound = 64;
+    t._gainReductionFactor = 256;
+    t._gainReductionMultiplier = 256;
+    t._smushTracksNeedInit = true;
+    t._smushAudioInitialized = false;
+    t._smushAudioCallbackEnabled = false;
+    t._imuseDigital = null;
+    t.setupAudio();
   }
 
   // play: from the file's bytes; done() once it has ended
@@ -794,8 +861,29 @@
     t.pausedAt = 0;
     t.skipped = 0;
     t.waiting = false;
+    t._paused = false;
     t.vm._smushVideoShouldFinish = false;
+    // the iMUSE Digital this player feeds, if the engine has made another
+    t.setupAudio();
+    // no audio hiccups while the movie loads: each engine version fills
+    // its streams its own way
+    if (t._imuseDigital) {
+      if (t._imuseDigital.isFTSoundEngine()) t._imuseDigital.fillStreamsWhileMusicCritical(20);
+      else t._imuseDigital.floodMusicBuffer();
+    }
     t.tick();
+  };
+
+  // ScummVM makes the player once, with the engine's iMUSE Digital, and
+  // sets up its audio then (initAudio from the constructor); here iMUSE
+  // can be made again (or not at all), so the player follows it
+  SmushPlayer.prototype.setupAudio = function() {
+    var t = this, dimuse = realDiMUSE(t.vm);
+    if (t._smushAudioInitialized && dimuse === t._imuseDigital && (!dimuse || dimuse._splayer === t)) return;
+    t.terminateAudio();
+    t._imuseDigital = dimuse;
+    if (dimuse) t.initAudio(dimuse.getSampleRate(), 200000);
+    else t.initAudio(11025, 200000);
   };
 
   // one turn of smush_player.cpp play()'s loop, every 10 ms
@@ -803,7 +891,9 @@
     var t = this, vm = t.vm, now, elapsed, skipFrame = false;
     if (vm._shouldQuit) { t.release(); return; }
     if (vm._menuOpen) {
+      // pause(): the movie's tracks hold too (processDispatches)
       if (!t.pausedAt) t.pausedAt = Date.now();
+      t._paused = true;
       t.timer = window.setTimeout(function() { t.tick(); }, 50);
       return;
     }
@@ -811,6 +901,7 @@
       t.pauseTime += Date.now() - t.pausedAt;
       t.pausedAt = 0;
     }
+    t._paused = false;
     now = Date.now() - t.pauseTime;
     elapsed = now - t.startTime;
     if (t.waiting) {
@@ -837,7 +928,12 @@
       t.updateNeeded = false;
     }
     if (t.endOfFile || t.shouldFinish || vm._smushVideoShouldFinish) {
-      if (!t.endOfFile) t.audio.stop();
+      // play(): a movie cut short stops its sound; one played to its end
+      // lets the tracks play out
+      if (!t.endOfFile) {
+        t.resetAudioTracks();                                // for DIG demo
+        if (t._imuseDigital) t._imuseDigital.stopSMUSHAudio(); // for DIG & COMI
+      }
       t.release();
       return;
     }
@@ -958,6 +1054,7 @@
     else { log("SMUSH: unknown chunk " + type + " in " + t.name); t.endOfFile = true; return; }
     // (a seek during the frame has set where to go next)
     if (t._seekPos < 0) t.pos = offset + size;
+    if (t.vm._imuseDigital) t.vm._imuseDigital.flushTracks();
   };
 
   SmushPlayer.prototype.handleAnimHeader = function(b, p, size) {
@@ -995,7 +1092,9 @@
           t.handleFrameObject(b, offset, size);
           break;
         case "PSAD":
-          t.audio.feed(b, p);
+          // the whole chunk, its tag and size too
+          if (t._imuseDigital) t.feedAudio(b.subarray(p, offset + size), 0, 127, 0, 0);
+          else t.audio.feed(b, p);
           break;
         case "STOR":
           t.storeFrame = true;
@@ -1124,7 +1223,6 @@
     this.palDirty = true;
   };
   SmushPlayer.prototype.setCurVideoFlags = function(flags) { this._curVideoFlags = flags; };
-  SmushPlayer.prototype.resetAudioTracks = function() { this.audio.stop(); };
   // the browser's pointer cannot be moved; INSANE's own idea of it can
   // INSANE steers by moving the pointer; ScummVM's real pointer stops at
   // the screen's edges, so the position read back on the next frame does too
@@ -1153,6 +1251,806 @@
         new TextRenderer(font, hardcoded).drawStringWrap(bytes(str), buffer, clip, x, y, col, flags);
       }
     };
+  };
+
+  // --- smush_player.cpp's audio, fed to iMUSE Digital ----------------------
+
+  SmushPlayer.prototype.initAudio = function(samplerate, maxChunkSize) {
+    var t = this, maxSizes = [100000, 100000, 100000, 400000], i, d;
+
+    if (t._imuseDigital)
+      t._imuseDigital.setSmushPlayer(t);
+
+    // DIG demo uses this audio system but doesn't use INSANE
+    if (t.vm._insane)
+      t.vm._insane.setSmushPlayer(t);
+
+    t.setGainReductionParams(114, 2048);
+
+    t._smushAudioTable.fill(0);
+
+    // Initialize dispatch structures to safe defaults
+    for (i = 0; i < SMUSH_MAX_TRACKS; i++) {
+      d = t._smushDispatch[i];
+      d.headerPtr = null;
+      d.dataBuf = null;
+      d.dataSize = 0;
+      d.audioRemaining = 0;
+      d.currentOffset = 0;
+      d.sampleRate = 0;
+      d.state = TRK_STATE_INACTIVE;
+      d.fadeSampleRate = 0;
+      d.fadeVolume = 0;
+      d.fadeRemaining = 0;
+      d.volumeStep = 0;
+      d.elapsedAudio = 0;
+      d.audioLength = 0;
+    }
+
+    for (i = 0; i < SMUSH_MAX_TRACKS; i++) {
+      t._smushTrackVols[i] = 127;
+      t._smushTrackFlags[i] = 1;
+      t.addAudioTrack(maxSizes[i], maxChunkSize);
+    }
+
+    t._smushAudioSampleRate = samplerate;
+    t._smushAudioInitialized = true;
+    t._smushAudioCallbackEnabled = true;
+
+    t.resetAudioTracks();
+  };
+
+  SmushPlayer.prototype.terminateAudio = function() {
+    var t = this, i;
+    if (t._smushAudioInitialized) {
+      t._smushAudioInitialized = false;
+      t._smushAudioCallbackEnabled = false;
+    }
+
+    for (i = 0; i < t._smushNumTracks; i++) {
+      t._smushTracks[i].blockPtr = null;
+      t._smushTracks[i].fadeBuf = null;
+    }
+    t._smushNumTracks = 0;
+  };
+
+  SmushPlayer.prototype.isChanActive = function(flagId) {
+    return this._smushTrackFlags[flagId];
+  };
+
+  // (the C++ takes a bool where the engine passes one: kept as 0 or 1)
+  SmushPlayer.prototype.setChanFlag = function(id, flagVal) {
+    if (id >= 0 && id <= this._smushNumTracks)
+      this._smushTrackFlags[id] = +flagVal;
+
+    return id;
+  };
+
+  SmushPlayer.prototype.addAudioTrack = function(trackBlockSize, maxBlockSize) {
+    var id = this._smushNumTracks, trk = this._smushTracks[id];
+    trk.state = TRK_STATE_INACTIVE;
+    trk.audioRemaining = 0;
+    trk.flags = 0;
+    trk.groupId = GRP_MASTER;
+    trk.blockSize = trackBlockSize;
+    trk.parsedChunks = 0;
+    trk.dataBuf = null;
+    trk.subChunkPtr = null;
+    trk.dataSize = 0;
+
+    trk.fadeBuf = new Uint8Array(SMUSH_FADE_SIZE);
+    trk.blockPtr = new Uint8Array(trk.blockSize);
+
+    trk.blockPtr.fill(127);
+    // Track the effective number of tracks, so that if only one fails,
+    // the others can carry on as they should
+    this._smushNumTracks++;
+
+    return 0;
+  };
+
+  SmushPlayer.prototype.resetAudioTracks = function() {
+    var i;
+    for (i = 0; i < this._smushNumTracks; i++) {
+      this._smushTracks[i].state = TRK_STATE_INACTIVE;
+      this._smushTracks[i].groupId = GRP_MASTER;
+    }
+    // the tracks played without iMUSE (SmushAudio) stop too
+    if (this.audio) this.audio.stop();
+  };
+
+  SmushPlayer.prototype.setGainReductionParams = function(gainReductionLowerBound, gainReductionMultiplier) {
+    if (gainReductionLowerBound)
+      this._gainReductionLowerBound = gainReductionLowerBound;
+    if (gainReductionMultiplier)
+      this._gainReductionFactor = gainReductionMultiplier;
+  };
+
+  SmushPlayer.prototype.setGroupVolume = function(groupId, volValue) {
+    var i;
+    switch (groupId) {
+      case GRP_MASTER:
+        this._smushTrackVols[0] = volValue; // Master
+        break;
+      case GRP_SFX:
+        this._smushTrackVols[1] = volValue; // Sfx
+        break;
+      case GRP_BKGMUS:
+        this._smushTrackVols[3] = volValue; // Music
+        break;
+      case GRP_SPEECH:
+        this._smushTrackVols[2] = volValue; // Voice
+        break;
+      default: // Internal groups
+        for (i = 0; i < SMUSH_MAX_TRACKS; i++) {
+          if (this._smushTracks[i].groupId == groupId)
+            this._smushTracks[i].volume = volValue & 0xFF;
+        }
+    }
+  };
+
+  SmushPlayer.prototype.handleSAUDChunk = function(srcBuf, size, groupId, vol, pan, flags, trkId, index, maxFrames) {
+    var t = this, targetTrk, diff1, diff2, dataSize, mod, maxBlockSize, saudSize, i, trk,
+        flagsAccumulator = new Uint16Array(SMUSH_MAX_TRACKS);
+
+    if (!index) {
+      saudSize = s.READ_BE_UINT32(srcBuf, 4) | 0;
+
+      // Find the maximum block sizes between the current ones
+      maxBlockSize = 0;
+      for (i = 0; i < t._smushNumTracks; i++) {
+        if (t._smushTracks[i].blockSize > maxBlockSize) {
+          maxBlockSize = t._smushTracks[i].blockSize;
+        }
+      }
+
+      diff2 = 10000000;
+      if ((flags & TRK_TYPE_MASK) != IS_BKG_MUSIC) {
+        for (i = 0; i < t._smushNumTracks; i++) {
+          if (t._smushTracks[i].blockSize - saudSize >= 0) {
+            diff1 = t._smushTracks[i].blockSize - saudSize;
+          } else {
+            diff1 = saudSize - t._smushTracks[i].blockSize;
+          }
+
+          if (diff1 < diff2 && saudSize < idiv(3 * t._smushTracks[i].blockSize, 2)) {
+            if (t._smushTracks[i].blockSize - saudSize >= 0) {
+              diff2 = t._smushTracks[i].blockSize - saudSize;
+            } else {
+              diff2 = saudSize - t._smushTracks[i].blockSize;
+            }
+
+            maxBlockSize = t._smushTracks[i].blockSize;
+          }
+        }
+      }
+
+      for (i = 0; i < t._smushNumTracks; i++) {
+        trk = t._smushTracks[i];
+        flagsAccumulator[i] = 0;
+        if (trk.blockSize == maxBlockSize) {
+          if (trk.state == TRK_STATE_INACTIVE ||
+              trk.state == TRK_STATE_ENDING ||
+              trk.flags <= flags) {
+            if (trk.state == TRK_STATE_INACTIVE)
+              flagsAccumulator[i] = 0x1000;
+
+            if (trk.state == TRK_STATE_ENDING)
+              flagsAccumulator[i] += 0x200;
+
+            if (trk.flags == flags)
+              flagsAccumulator[i] += 0x400;
+
+            if (trk.flags < flags)
+              flagsAccumulator[i] += 0x800;
+
+            flagsAccumulator[i] += trk.parsedChunks + 1;
+          }
+        }
+      }
+      t.fillAudioTrackInfo(srcBuf, flagsAccumulator, size, groupId, vol, pan, flags, trkId, index, maxFrames);
+      return;
+    }
+
+    targetTrk = -1;
+    for (i = 0; i < t._smushNumTracks; i++) {
+      if (t._smushTracks[i].state != TRK_STATE_INACTIVE &&
+          trkId == t._smushTrackIds[i] &&
+          index == (t._smushTrackIdxs[i] + 1) &&
+          maxFrames == t._smushMaxFrames[i]) {
+        targetTrk = i;
+        break;
+      }
+    }
+
+    if (targetTrk != -1) {
+      trk = t._smushTracks[targetTrk];
+      t._smushTrackIdxs[targetTrk]++;
+      dataSize = trk.dataSize;
+      mod = trk.availableSize % dataSize;
+
+      if (mod + size <= dataSize) {
+        memcpy(trk.subChunkPtr, mod, srcBuf, 0, size);
+      } else {
+        memcpy(trk.subChunkPtr, mod, srcBuf, 0, dataSize - mod);
+        memcpy(trk.subChunkPtr, 0, srcBuf, trk.dataSize - mod, size + mod - trk.dataSize);
+      }
+
+      if (vol >= 0 && vol < 128)
+        trk.volume = vol;
+
+      if (pan > -128 && pan < 128)
+        trk.pan = pan & 0xFF;
+
+      trk.availableSize += size;
+    }
+  };
+
+  SmushPlayer.prototype.fillAudioTrackInfo = function(srcBuf, flagsAccumulator, size, groupId, vol, pan, flags, trkId, index, maxFrames) {
+    var t = this, sdatSize, subChunkOffset, chunkSize, maxFlagAcc = -1, maxAccId = -1, i, trk;
+
+    for (i = 0; i < t._smushNumTracks; i++) {
+      if (flagsAccumulator[i] && flagsAccumulator[i] > maxFlagAcc) {
+        maxFlagAcc = flagsAccumulator[i];
+        maxAccId = i;
+      }
+    }
+
+    if (maxAccId != -1) {
+      for (i = 0; i < t._smushNumTracks; i++) {
+        if (t._smushTracks[i].parsedChunks < 255) {
+          t._smushTracks[i].parsedChunks++;
+        }
+      }
+
+      trk = t._smushTracks[maxAccId];
+      trk.parsedChunks = 0;
+      trk.state = TRK_STATE_INACTIVE;
+      t._smushTrackIds[maxAccId] = trkId;
+      t._smushTrackIdxs[maxAccId] = 0;
+      t._smushMaxFrames[maxAccId] = maxFrames;
+      subChunkOffset = s.READ_BE_UINT32(srcBuf, 12);
+      sdatSize = s.READ_BE_UINT32(srcBuf, subChunkOffset + 20);
+
+      chunkSize = trk.blockSize;
+
+      if (size < chunkSize)
+        chunkSize = size;
+
+      trk.blockPtr.fill(127, 0, trk.blockSize);
+      memcpy(trk.blockPtr, 0, srcBuf, 0, chunkSize);
+      trk.dataBuf = trk.blockPtr.subarray(16);
+      trk.dataSize = trk.blockSize - subChunkOffset - 24;
+      trk.subChunkPtr = trk.dataBuf.subarray(subChunkOffset + 8);
+      trk.availableSize = (size - subChunkOffset - 24) | 0;
+      trk.sdatSize = sdatSize | 0;
+      trk.groupId = groupId;
+      trk.volume = 127;
+      trk.pan = 0;
+
+      if (vol >= 0 && vol < 128)
+        trk.volume = vol;
+
+      if (pan > -128 && pan < 128)
+        trk.pan = pan & 0xFF;
+
+      trk.flags = flags;
+      trk.audioRemaining = 0;
+      trk.state = TRK_STATE_FADING;
+    }
+  };
+
+  SmushPlayer.prototype.processDispatches = function(feedSize) {
+    var t = this, fadeStartOffset, cpySize, fadeRemaining, fadeFeedSize, mixFeedSize, mixInFrameCount,
+        offset, tmpFeedSize, maxFadeChunkSize, fadeInFrameCount, flags, fadeMixStartingPoint,
+        fadePan, fadeVolume, mixPan, mixVolume, baseVolume, mixStartingPoint,
+        isPlayableTrack, speechIsPlaying = false, engineBaseFeedSize, i, trk, disp, codes;
+
+    if (!t._imuseDigital) {
+      // handleGameProcessAudio(feedSize): nothing, for these games
+      return;
+    }
+
+    engineBaseFeedSize = t._imuseDigital.getFeedSize();
+
+    if (!t._paused) {
+      if (t._smushTracksNeedInit) {
+        t._smushTracksNeedInit = false;
+        for (i = 0; i < SMUSH_MAX_TRACKS; i++) {
+          t._smushDispatch[i].fadeRemaining = 0;
+          t._smushDispatch[i].fadeVolume = 0;
+          t._smushDispatch[i].fadeSampleRate = 0;
+          t._smushDispatch[i].elapsedAudio = 0;
+          t._smushDispatch[i].audioLength = 0;
+        }
+      }
+
+      for (i = 0; i < t._smushNumTracks; i++) {
+        trk = t._smushTracks[i];
+        disp = t._smushDispatch[i];
+        isPlayableTrack = ((trk.flags & TRK_TYPE_MASK) == IS_SPEECH    && !!t.isChanActive(CHN_SPEECH)) ||
+                          ((trk.flags & TRK_TYPE_MASK) == IS_BKG_MUSIC && !!t.isChanActive(CHN_BKGMUS)) ||
+                          ((trk.flags & TRK_TYPE_MASK) == IS_SFX       && !!t.isChanActive(CHN_OTHER));
+        flags = trk.flags;
+
+        switch (flags & TRK_TYPE_MASK) {
+          case IS_SFX:
+            baseVolume = (t._smushTrackVols[1] * trk.volume) >> 7;
+            break;
+          case IS_BKG_MUSIC:
+            baseVolume = (t._smushTrackVols[3] * trk.volume) >> 7;
+            break;
+          case IS_SPEECH:
+            baseVolume = (t._smushTrackVols[2] * trk.volume) >> 7;
+            break;
+          default:
+            // error() in ScummVM; here the track is left out, said once
+            if (!t._badTrackFlagsWarned) log("SmushPlayer::processDispatches(): unrecognized flag " + (trk.flags & TRK_TYPE_MASK));
+            t._badTrackFlagsWarned = true;
+            continue;
+        }
+
+        mixVolume = idiv(baseVolume * t._smushTrackVols[0], 127);
+        if ((flags & TRK_TYPE_MASK) == IS_BKG_MUSIC && t.isChanActive(CHN_SPEECH))
+          mixVolume = (idiv(baseVolume * t._smushTrackVols[0], 127) * t._gainReductionMultiplier) >> 8;
+
+        // Check if there's the need to allocate a crossfade
+        if (trk.state == TRK_STATE_FADING && disp.state == TRK_STATE_PLAYING) {
+          fadeStartOffset = disp.audioRemaining % disp.dataSize;
+          disp.fadeRemaining = SMUSH_FADE_SIZE;
+          disp.fadeVolume = trk.volume;
+          disp.fadeSampleRate = disp.sampleRate;
+
+          trk.fadeBuf.fill(127, 0, disp.fadeRemaining);
+          cpySize = disp.dataSize - fadeStartOffset;
+
+          if (cpySize > disp.fadeRemaining)
+            cpySize = disp.fadeRemaining;
+          memcpy(trk.fadeBuf, 0, disp.dataBuf, Math.max(0, fadeStartOffset), cpySize);
+
+          disp.volumeStep = 0;
+        } else if (trk.state == TRK_STATE_PLAYING) {
+          if (disp.audioRemaining < trk.availableSize - trk.dataSize + 15000) {
+            if (trk.availableSize < trk.sdatSize) {
+              disp.volumeStep = 0;
+              mixInFrameCount = trk.availableSize - disp.audioRemaining - 15000;
+
+              if (mixInFrameCount > disp.currentOffset)
+                mixInFrameCount = disp.currentOffset;
+
+              if (disp.audioRemaining + mixInFrameCount > trk.sdatSize - disp.dataSize)
+                mixInFrameCount = trk.sdatSize - disp.dataSize - disp.audioRemaining;
+
+              if (mixInFrameCount > 0) {
+                disp.fadeRemaining = SMUSH_FADE_SIZE;
+                disp.fadeSampleRate = disp.sampleRate;
+
+                memcpy(trk.fadeBuf, 0, disp.dataBuf, Math.max(0, disp.audioRemaining % disp.dataSize), disp.fadeRemaining);
+
+                disp.audioRemaining += mixInFrameCount;
+                disp.currentOffset -= mixInFrameCount;
+              }
+            }
+          }
+        }
+
+        // If the fade has been allocated, flush it in the mixer
+        if (disp.fadeRemaining) {
+          maxFadeChunkSize = idiv(disp.fadeSampleRate * feedSize, t._smushAudioSampleRate);
+
+          if (disp.fadeRemaining > maxFadeChunkSize) {
+            fadeRemaining = maxFadeChunkSize;
+          } else {
+            fadeRemaining = disp.fadeRemaining;
+          }
+
+          fadeMixStartingPoint = 0;
+          while (fadeRemaining) {
+            fadeInFrameCount = int16(fadeRemaining < idiv(engineBaseFeedSize, 4) ? fadeRemaining : idiv(engineBaseFeedSize, 4));
+
+            if (fadeInFrameCount == maxFadeChunkSize) {
+              fadeFeedSize = feedSize;
+            } else {
+              fadeFeedSize = idiv(t._smushAudioSampleRate * fadeInFrameCount, disp.fadeSampleRate);
+            }
+
+            if (isPlayableTrack) {
+              fadeVolume = idiv(disp.fadeRemaining * disp.fadeVolume * t._smushTrackVols[0], SMUSH_FADE_SIZE * 127);
+              fadePan = trk.pan;
+
+              t.sendAudioToDiMUSE(
+                ptrAdd(trk.fadeBuf, SMUSH_FADE_SIZE - disp.fadeRemaining),
+                fadeMixStartingPoint,
+                fadeFeedSize,
+                fadeInFrameCount,
+                fadeVolume,
+                fadePan);
+            }
+
+            fadeMixStartingPoint = int16(fadeMixStartingPoint + fadeFeedSize);
+            fadeRemaining -= fadeInFrameCount;
+            disp.fadeRemaining -= fadeInFrameCount;
+          }
+        }
+
+        if (trk.state == TRK_STATE_FADING) {
+          if (disp.state != TRK_STATE_PLAYING)
+            disp.volumeStep = 16;
+
+          disp.headerPtr = trk.dataBuf;
+          disp.dataBuf = trk.subChunkPtr;
+          disp.dataSize = trk.dataSize;
+          disp.currentOffset = 0;
+          disp.audioLength = 0;
+          trk.state = TRK_STATE_PLAYING;
+        }
+
+        if (trk.state != TRK_STATE_INACTIVE) {
+          tmpFeedSize = feedSize;
+          mixStartingPoint = 0;
+          if (feedSize > 0) {
+            for (;;) {
+              mixInFrameCount = disp.currentOffset;
+              if (mixInFrameCount > 0) {
+                offset = disp.audioRemaining % disp.dataSize;
+
+                if (mixInFrameCount > idiv(disp.sampleRate * tmpFeedSize, t._smushAudioSampleRate))
+                  mixInFrameCount = idiv(disp.sampleRate * tmpFeedSize, t._smushAudioSampleRate);
+
+                if (offset + mixInFrameCount > disp.dataSize)
+                  mixInFrameCount = disp.dataSize - offset;
+
+                if (mixInFrameCount + disp.audioRemaining <= trk.availableSize) {
+                  // Fade-in until full volume is reached
+                  if (disp.volumeStep < 16) {
+                    disp.volumeStep++;
+                  }
+
+                  if (mixInFrameCount > idiv(engineBaseFeedSize, 4))
+                    mixInFrameCount = idiv(engineBaseFeedSize, 4);
+
+                  trk.state = TRK_STATE_PLAYING;
+
+                  // This flag is toggled one time per chunk: if it's yields "true" for
+                  // even one track, it stays like that for the whole chunk
+                  speechIsPlaying = !speechIsPlaying ? (trk.flags & TRK_TYPE_MASK) == IS_SPEECH : true;
+                } else {
+                  // Fade-out until silent
+                  if (disp.volumeStep) {
+                    disp.volumeStep--;
+                  }
+
+                  trk.state = TRK_STATE_ENDING;
+
+                  if (mixInFrameCount > idiv(engineBaseFeedSize, 4))
+                    mixInFrameCount = idiv(engineBaseFeedSize, 4);
+
+                  disp.audioRemaining -= mixInFrameCount;
+                  disp.currentOffset += mixInFrameCount;
+                  offset = disp.audioRemaining % disp.dataSize;
+                }
+
+                if (mixInFrameCount == idiv(disp.sampleRate * tmpFeedSize, t._smushAudioSampleRate)) {
+                  mixFeedSize = tmpFeedSize;
+                } else {
+                  mixFeedSize = idiv(mixInFrameCount * t._smushAudioSampleRate, disp.sampleRate);
+                }
+
+                if (isPlayableTrack) {
+                  mixPan = trk.pan;
+                  t.sendAudioToDiMUSE(
+                    ptrAdd(disp.dataBuf, offset),
+                    mixStartingPoint,
+                    mixFeedSize,
+                    mixInFrameCount,
+                    (mixVolume * disp.volumeStep) >> 4,
+                    mixPan);
+                }
+
+                disp.currentOffset -= mixInFrameCount;
+                disp.audioRemaining += mixInFrameCount;
+                tmpFeedSize -= mixFeedSize;
+                mixStartingPoint += mixFeedSize;
+              }
+
+              if (disp.currentOffset <= 0) {
+                codes = {tmpFeedSize: tmpFeedSize, mixVolume: mixVolume};
+                if (t.processAudioCodes(i, codes) && codes.tmpFeedSize <= 0) {
+                  tmpFeedSize = codes.tmpFeedSize;
+                  mixVolume = codes.mixVolume;
+                  break;
+                }
+                tmpFeedSize = codes.tmpFeedSize;
+                mixVolume = codes.mixVolume;
+              } else if (tmpFeedSize <= 0) {
+                break;
+              }
+            }
+          }
+        }
+
+        trk.audioRemaining = disp.audioRemaining;
+        disp.state = trk.state;
+      }
+
+      if (speechIsPlaying) {
+        if (t._gainReductionMultiplier > t._gainReductionLowerBound) {
+          t._gainReductionMultiplier -= (feedSize * 2 * t._gainReductionFactor) >> 13;
+          if (t._gainReductionMultiplier < t._gainReductionLowerBound)
+            t._gainReductionMultiplier = t._gainReductionLowerBound;
+        }
+      } else {
+        if (t._gainReductionMultiplier < 256) {
+          t._gainReductionMultiplier += (feedSize * 2 * t._gainReductionFactor) >> 15;
+          if (t._gainReductionMultiplier > 256)
+            t._gainReductionMultiplier = 256;
+        }
+      }
+    }
+  };
+
+  // processAudioCodes(int idx, int32 &tmpFeedSize, int &mixVolume): the
+  // two references are out.tmpFeedSize and out.mixVolume
+  SmushPlayer.prototype.processAudioCodes = function(idx, out) {
+    var t = this, disp = t._smushDispatch[idx], trk = t._smushTracks[idx], code, buf, subcode, value, chunk;
+
+    while (out.tmpFeedSize) {
+      code = disp.headerPtr;
+
+      switch (code[0]) {
+        case SAUD_OP_INIT:
+          disp.audioLength = 0;
+          buf = disp.headerPtr;
+          disp.audioRemaining = s.READ_BE_UINT32(buf, 2) | 0;
+          disp.currentOffset = s.READ_BE_UINT32(buf, 6) | 0;
+          disp.sampleRate = t._smushAudioSampleRate;
+          disp.headerPtr = ptrAdd(disp.headerPtr, disp.headerPtr[1] + 2);
+          if (disp.audioRemaining < trk.availableSize + (trk.availableSize >= trk.sdatSize ? 0 : 15000) - trk.dataSize) {
+            chunk = trk.availableSize - trk.dataSize - disp.audioRemaining + 15000;
+            if (chunk > disp.currentOffset) {
+              trk.state = TRK_STATE_INACTIVE;
+              trk.groupId = GRP_MASTER;
+              out.tmpFeedSize = 0;
+              break;
+            }
+
+            disp.audioRemaining += chunk;
+            disp.currentOffset -= chunk;
+          }
+          break;
+
+        case SAUD_OP_UPDATE_HEADER:
+        case SAUD_OP_COMPARE_GT:
+        case SAUD_OP_COMPARE_LT:
+        case SAUD_OP_COMPARE_EQ:
+        case SAUD_OP_COMPARE_NE:
+          subcode = code[4];
+          switch (subcode) {
+            case SAUD_VALUEID_ALL_VOLS:
+              value = t._smushTrackVols[0] & 0xFF;
+              break;
+            case SAUD_VALUEID_TRK_VOL:
+              value = trk.volume;
+              break;
+            case SAUD_VALUEID_TRK_PAN:
+              value = trk.pan;
+              break;
+            default:
+              value = t._smushAudioTable[subcode];
+              break;
+          }
+
+          switch (code[0]) {
+            case SAUD_OP_UPDATE_HEADER:
+              if (value || (subcode == 0)) {
+                disp.headerPtr = ptrAdd(code, s.READ_BE_UINT16(code, 2));
+              }
+              break;
+            case SAUD_OP_COMPARE_GT:
+              value = value > code[5] ? 1 : 0;
+              break;
+            case SAUD_OP_COMPARE_LT:
+              value = value < code[5] ? 1 : 0;
+              break;
+            case SAUD_OP_COMPARE_EQ:
+              value = value == code[5] ? 1 : 0;
+              break;
+            case SAUD_OP_COMPARE_NE:
+              value = value != code[5] ? 1 : 0;
+              break;
+            default:
+              break;
+          }
+
+          if (!value) {
+            disp.headerPtr = ptrAdd(code, code[1] + 2);
+          } else {
+            disp.headerPtr = ptrAdd(code, s.READ_BE_UINT16(code, 2));
+          }
+          break;
+
+        case SAUD_OP_SET_PARAM:
+          switch (code[2]) {
+            case SAUD_VALUEID_ALL_VOLS:
+              t._smushTrackVols[0] = code[3];
+              break;
+            case SAUD_VALUEID_TRK_VOL:
+              trk.volume = code[3];
+              out.mixVolume = idiv(t._smushTrackVols[0] * trk.volume, 127);
+
+              // Set a lower mix volume of the background music if speech is active
+              if ((trk.flags & TRK_TYPE_MASK) == IS_BKG_MUSIC && t.isChanActive(CHN_SPEECH))
+                out.mixVolume = (out.mixVolume * t._gainReductionMultiplier) >> 8;
+              break;
+            case SAUD_VALUEID_TRK_PAN:
+              trk.pan = code[3];
+              break;
+            default:
+              t._smushAudioTable[code[2]] = code[3];
+              break;
+          }
+          disp.headerPtr = ptrAdd(code, code[1] + 2);
+          break;
+
+        case SAUD_OP_INCR_PARAM:
+          switch (code[2]) {
+            case SAUD_VALUEID_ALL_VOLS:
+              t._smushTrackVols[0] += code[3];
+              break;
+            case SAUD_VALUEID_TRK_VOL:
+              trk.volume = (trk.volume + code[3]) & 0xFF;
+              break;
+            case SAUD_VALUEID_TRK_PAN:
+              trk.pan = (trk.pan + code[3]) & 0xFF;
+              break;
+            default:
+              t._smushAudioTable[code[2]] += code[3];
+              break;
+          }
+          disp.headerPtr = ptrAdd(code, code[1] + 2);
+          break;
+
+        case SAUD_OP_SET_OFFSET:
+          disp.audioLength = 0;
+          buf = disp.headerPtr;
+          disp.audioRemaining = s.READ_BE_UINT32(buf, 2) | 0;
+          disp.currentOffset = s.READ_BE_UINT32(buf, 6) | 0;
+          disp.sampleRate = t._smushAudioSampleRate;
+
+          disp.headerPtr = ptrAdd(disp.headerPtr, disp.headerPtr[1] + 2);
+          if (disp.audioRemaining < trk.availableSize + (trk.availableSize >= trk.sdatSize ? 0 : 15000) - trk.dataSize) {
+            chunk = trk.availableSize - trk.dataSize - disp.audioRemaining + 15000;
+            if (chunk > disp.currentOffset) {
+              trk.state = TRK_STATE_INACTIVE;
+              trk.groupId = GRP_MASTER;
+              out.tmpFeedSize = 0;
+              break;
+            }
+
+            disp.audioRemaining += chunk;
+            disp.currentOffset -= chunk;
+          }
+          break;
+
+        case SAUD_OP_SET_LENGTH:
+          if (!disp.audioLength) {
+            disp.audioLength = s.READ_BE_UINT32(code, 6) | 0;
+            disp.elapsedAudio = 0;
+          }
+
+          buf = disp.headerPtr;
+          disp.audioRemaining = (disp.elapsedAudio + s.READ_BE_UINT32(buf, 2)) | 0;
+
+          disp.currentOffset = s.READ_BE_UINT32(buf, 14) | 0;
+          if (disp.currentOffset > disp.audioLength)
+            disp.currentOffset = disp.audioLength;
+
+          disp.sampleRate = t._smushAudioSampleRate;
+
+          disp.audioLength -= disp.currentOffset;
+          disp.elapsedAudio += disp.currentOffset;
+
+          if (disp.audioLength) {
+            disp.headerPtr = ptrAdd(code, code[1] + 2);
+          } else {
+            disp.headerPtr = ptrAdd(code, s.READ_BE_UINT16(code, 18));
+          }
+
+          if (disp.audioRemaining >= trk.availableSize + (trk.availableSize >= trk.sdatSize ? 0 : 15000) - trk.dataSize) {
+            chunk = trk.availableSize - trk.dataSize - disp.audioRemaining + 15000;
+            if (chunk > disp.currentOffset) {
+              trk.state = TRK_STATE_INACTIVE;
+              trk.groupId = GRP_MASTER;
+              out.tmpFeedSize = 0;
+            } else {
+              disp.audioRemaining += chunk;
+              disp.currentOffset -= chunk;
+            }
+          }
+          break;
+
+        default:
+          trk.state = TRK_STATE_INACTIVE;
+          trk.groupId = GRP_MASTER;
+          out.tmpFeedSize = 0;
+      }
+
+      if (disp.currentOffset > 0) {
+        return false;
+      }
+    }
+
+    return true;
+  };
+
+  SmushPlayer.prototype.sendAudioToDiMUSE = function(mixBuf, mixStartingPoint, mixFeedSize, mixInFrameCount, volume, pan) {
+    var clampedVol, clampedPan, is11025Hz = false;
+
+    if (!this._imuseDigital)
+      return;
+
+    if (mixFeedSize == 2 * mixInFrameCount) {
+      is11025Hz = true;
+    } else if (mixFeedSize != mixInFrameCount) {
+      return;
+    }
+
+    clampedPan = Math.max(0, Math.min(127, idiv(pan, 2) + 64));
+    clampedVol = Math.max(0, Math.min(127, volume));
+    this._imuseDigital.receiveAudioFromSMUSH(mixBuf, mixInFrameCount, mixFeedSize, mixStartingPoint, clampedVol, clampedPan, is11025Hz);
+  };
+
+  // feedAudio: srcBuf the PSAD chunk from its tag
+  SmushPlayer.prototype.feedAudio = function(srcBuf, groupId, volume, pan, flags) {
+    var panDelta, effPan, maxFrames, trkId, index;
+
+    if (this._smushAudioInitialized) {
+      // Check file encoding
+      if (srcBuf[8] == 0 && srcBuf[9] == 0 && srcBuf[12] == 0 && srcBuf[13] == 0 && srcBuf[16] == 0 && srcBuf[17] == 0) {
+        trkId = s.READ_BE_INT16(srcBuf, 10) & 0xFFFF;
+        index = s.READ_BE_INT16(srcBuf, 14) & 0xFFFF;
+        maxFrames = s.READ_BE_INT16(srcBuf, 18);
+
+        this.handleSAUDChunk(
+          srcBuf.subarray(20),
+          (s.READ_BE_UINT32(srcBuf, 4) - 12) >>> 0,
+          groupId,
+          volume,
+          pan,
+          flags,
+          trkId,
+          index,
+          maxFrames);
+      } else {
+        trkId = s.READ_LE_INT16(srcBuf, 8) & 0xFFFF;
+        index = s.READ_LE_INT16(srcBuf, 10) & 0xFFFF;
+        maxFrames = s.READ_LE_INT16(srcBuf, 12);
+        flags = int16(flags | s.READ_LE_INT16(srcBuf, 14));
+        volume = (volume * srcBuf[16]) >> 7;
+        panDelta = srcBuf[17];
+
+        if (panDelta == 128) {
+          effPan = 128;
+        } else {
+          effPan = pan + panDelta;
+        }
+
+        this.handleSAUDChunk(
+          srcBuf.subarray(18),
+          (s.READ_BE_UINT32(srcBuf, 4) - 10) >>> 0,
+          groupId,
+          (volume * srcBuf[16]) >> 7,
+          effPan,
+          flags,
+          trkId,
+          index,
+          maxFrames);
+      }
+    }
+  };
+
+  SmushPlayer.prototype.isAudioCallbackEnabled = function() {
+    return this._smushAudioCallbackEnabled;
   };
 
   s.SmushPlayer = SmushPlayer;

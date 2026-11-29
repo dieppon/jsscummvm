@@ -325,6 +325,11 @@ var NUM_SENTENCE = 6;
         t._imuseDigital.flushTracks();
         t._imuseDigital.refreshScripts();
       }
+      // the movies' speech and other channels follow the voice mode
+      if (t._version >= 7 && t.smushPlayer) {
+        t.smushPlayer().setChanFlag(0, t.scummVar("voice_mode") != 0);
+        t.smushPlayer().setChanFlag(2, t.scummVar("voice_mode") != 2);
+      }
 
       // scumm.cpp sets this at the very end of the frame; everything that
       // asks "did the camera move?" during the frame compares against it

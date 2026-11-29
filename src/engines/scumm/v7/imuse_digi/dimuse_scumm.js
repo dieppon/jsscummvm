@@ -57,6 +57,13 @@
   s.getSoundResourceData = function(id) { var r = soundResource(this, id); return r ? r.data : null; };
   s.getSoundResourceSize = function(id) { var r = soundResource(this, id); return r ? r.size : 0; };
 
+  // ScummFile for the bundles (The Dig's digmusic.bun, digvoice.bun), which
+  // feed.js has read whole before the game starts
+  s.openBundleFile = function(name) {
+    var src = ScummVM.source, bytes = src && src.bundles && src.bundles[String(name).toLowerCase()];
+    return bytes && s.DiMUSEByteFile ? new s.DiMUSEByteFile(bytes) : null;
+  };
+
   // ScummEngine_v7::isSmushActive
   s.isSmushActive = function() { return !!this._smushActive; };
 
@@ -121,6 +128,8 @@
     var t = this;
     t.shutdownDigitalSound();
     if (!s.IMuseDigital) { t._imuseDigital = s.dimuseSilent; return; }
+    // the page's AudioContext, which iMUSE's output goes to
+    if (s.getAudioContext) s.getAudioContext();
     try {
       t._imuseDigital = new s.IMuseDigital(t, 22050, new s.DimuseMixer(), false);
       if (t._audioNames && t._audioNames.length)
