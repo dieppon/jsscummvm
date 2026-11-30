@@ -834,6 +834,8 @@
   SmushPlayer.prototype.play = function(name, speed, offset, startFrame, done) {
     var t = this;
     t.name = name;
+    // init(): no IACT audio block seen yet
+    t._iactTable = [0, 0, 0, 0];
     t.base = null;
     // play(): the file is opened by the first parseNextFrame, as a seek
     t._seekFile = name;
@@ -850,6 +852,7 @@
     t.storeFrame = false;
     t.frameBuffer = null;
     t.deltaBlocks = null;
+    t.deltaGlyphs = null;
     t.palDirty = true;
     t.updateNeeded = false;
     t.shouldFinish = false;
@@ -962,6 +965,7 @@
     t.base = null;
     t.frameBuffer = null;
     t.deltaBlocks = null;
+    t.deltaGlyphs = null;
     t.done = null;
     if (done) done();
   };
@@ -1103,8 +1107,11 @@
           // not FT's sound (code 8, flags 46): INSANE's
           st = new SmushStream(b, offset, offset + size);
           var code = st.readUint16LE(), fl = st.readUint16LE(), unknown = st.readSint16LE(), userId = st.readUint16LE();
-          if (!(code == 8 && fl == 46) && t.vm._insane)
-            t.vm._insane.procIACT(t.dst, 0, 0, 0, st, size - 8, 0, code, fl, unknown, userId);
+          if (!(code == 8 && fl == 46)) {
+            if (t.vm._insane) t.vm._insane.procIACT(t.dst, 0, 0, 0, st, size - 8, 0, code, fl, unknown, userId);
+          } else if (t.vm._game == "dig" && !t.vm._demo && t._imuseDigital) {
+            t.handleIACTAudio(b, offset, size, userId);
+          }
           break;
         case "SKIP":
           if (t.vm._insane) t.vm._insane.procSKIP(size, new SmushStream(b, offset, offset + size));
@@ -1205,6 +1212,13 @@
           t.deltaBlocks = new DeltaBlocks(width, height);
         t.deltaBlocks.decode(t.dst, b, src);
         break;
+      case 47:
+        // The Dig's (codec47.js): it keeps the two frames before, so one
+        // decoder serves the whole movie
+        if (!t.deltaGlyphs || t.deltaGlyphs.width != width || t.deltaGlyphs.height != height)
+          t.deltaGlyphs = new s.SmushDeltaGlyphsDecoder(width, height);
+        t.deltaGlyphs.decode(t.dst, b, src);
+        break;
       default:
         if (!t.warned["codec" + codec]) log("SMUSH: codec " + codec + " not done (" + t.name + ")");
         t.warned["codec" + codec] = true;
@@ -1213,6 +1227,52 @@
       t.frameBuffer = new Uint8Array(t.dst);
       t.storeFrame = false;
     }
+  };
+
+  // smush_player.cpp handleIACT, The Dig's half: the movie's speech, music
+  // and effects come as iMUS streams in IACT blocks (code 8, flags 46),
+  // which iMUSE Digital plays as its sounds DIMUSE_SMUSH_SOUNDID + buffer
+  SmushPlayer.prototype.handleIACTAudio = function(b, offset, size, userId) {
+    var t = this, im = t._imuseDigital, D = s.DiMUSE, index = le16(b, offset + 10),
+        nbframes = le16(b, offset + 12), bsize = size - 18, data, bufId, volume, paused, curSoundId;
+    if (bsize <= 0) return;
+    data = b.slice(offset + 18, offset + 18 + bsize);
+    switch (userId) {
+      case 1: bufId = D.DIMUSE_BUFFER_SPEECH; volume = 127; break;
+      case 2: bufId = D.DIMUSE_BUFFER_MUSIC; volume = 127; break;
+      case 3: bufId = D.DIMUSE_BUFFER_SFX; volume = 127; break;
+      default:
+        if (userId >= 100 && userId <= 163) { bufId = D.DIMUSE_BUFFER_SPEECH; volume = 2 * userId - 200; }
+        else if (userId >= 200 && userId <= 263) { bufId = D.DIMUSE_BUFFER_MUSIC; volume = 2 * userId - 400; }
+        else if (userId >= 300 && userId <= 363) { bufId = D.DIMUSE_BUFFER_SFX; volume = 2 * userId - 600; }
+        else { log("SMUSH: invalid IACT userId " + userId); return; }
+    }
+    paused = nbframes - index == 1 ? 1 : 0;
+    t._iactTable = t._iactTable || [0, 0, 0, 0];
+    // (out of order blocks are expected, e.g. Brink's death)
+    if (index && t._iactTable[bufId] - index != -1) return;
+    t._iactTable[bufId] = index;
+    if (index) {
+      if (im.diMUSEGetParam(bufId + D.DIMUSE_SMUSH_SOUNDID, D.DIMUSE_P_SND_TRACK_NUM))
+        im.diMUSEFeedStream(bufId + D.DIMUSE_SMUSH_SOUNDID, data, bsize, paused);
+      return;
+    }
+    if (s.READ_BE_UINT32(data, 0) != s.MKTAG("i", "M", "U", "S")) { log("SMUSH: non-iMUS IACT block"); return; }
+    curSoundId = 0;
+    do {
+      curSoundId = im.diMUSEGetNextSound(curSoundId);
+      if (!curSoundId) break;
+    } while (im.diMUSEGetParam(curSoundId, D.DIMUSE_P_SND_HAS_STREAM) != 1 ||
+             im.diMUSEGetParam(curSoundId, D.DIMUSE_P_STREAM_BUFID) != bufId);
+    if (!curSoundId) {
+      if (im.diMUSEStartStream(bufId + D.DIMUSE_SMUSH_SOUNDID, 126, bufId)) { log("SMUSH: couldn't start stream"); return; }
+    } else {
+      im.diMUSESwitchStream(curSoundId, bufId + D.DIMUSE_SMUSH_SOUNDID, bufId == D.DIMUSE_BUFFER_MUSIC ? 1000 : 150, 0, 0);
+    }
+    im.diMUSESetParam(bufId + D.DIMUSE_SMUSH_SOUNDID, D.DIMUSE_P_VOLUME, volume);
+    im.diMUSESetParam(bufId + D.DIMUSE_SMUSH_SOUNDID, D.DIMUSE_P_GROUP,
+      bufId == D.DIMUSE_BUFFER_SPEECH ? D.DIMUSE_GROUP_SPEECH : bufId == D.DIMUSE_BUFFER_MUSIC ? D.DIMUSE_GROUP_MUSIC : D.DIMUSE_GROUP_SFX);
+    im.diMUSEFeedStream(bufId + D.DIMUSE_SMUSH_SOUNDID, data, bsize, paused);
   };
 
   // what INSANE asks of the player (smush_player.cpp)

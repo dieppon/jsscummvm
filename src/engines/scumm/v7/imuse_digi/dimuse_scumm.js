@@ -64,6 +64,18 @@
     return bytes && s.DiMUSEByteFile ? new s.DiMUSEByteFile(bytes) : null;
   };
 
+  // sound.cpp Sound::extractSyncsFromDiMUSEMarker: The Dig's speech marks
+  // its mouth sync times as numbers 8 characters apart
+  s._sound = s._sound || {};
+  s._sound.extractSyncsFromDiMUSEMarker = function(marker) {
+    var e = ScummVM.engine, times = [], i;
+    marker = String(marker || "");
+    for (i = 0; i * 8 < marker.length && marker.charCodeAt(i * 8); i++)
+      times.push((parseInt(marker.substr(i * 8), 10) || 0) & 0xFFFF);
+    times.push(0xFFFF);
+    if (e) e._mouthSyncTimes = times;
+  };
+
   // ScummEngine_v7::isSmushActive
   s.isSmushActive = function() { return !!this._smushActive; };
 

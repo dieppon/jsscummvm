@@ -141,7 +141,7 @@
             return 0;
 
           if (!snd.bundle) {
-            log("iMUSE Digital: bundles not supported yet (seek in sound " + soundId + " " + fileName + ")");
+            log("iMUSE Digital: sound " + soundId + " (" + fileName + ") has no bundle to seek in");
             return 0;
           }
           return snd.bundle.seekFile(offset, mode);
@@ -189,8 +189,14 @@
               buf.set(tmpBuf.subarray(0, resultingSize)); // We don't free tmpBuf: it's the resource pointer
               return resultingSize;
             } else { // DIG & COMI
-              log("iMUSE Digital: bundles not supported yet (read of sound " + soundId + " " + fileName + ")");
-              return 0;
+              var out = {compFinal: null};
+              resultingSize = curSnd.bundle ? curSnd.bundle.readFile(fileName, size, out, ((this._vm._game == "comi") && !this._vm._demo)) : 0;
+              tmpBuf = out.compFinal;
+
+              if (!tmpBuf || resultingSize <= 0)
+                return 0;
+              buf.set(tmpBuf.subarray(0, resultingSize));
+              return resultingSize;
             }
           }
         }

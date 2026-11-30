@@ -8,8 +8,11 @@
  * starting at the resource's 8-byte block header, and resSize is
  * vm.getSoundResourceSize(soundId) - 8, as in the C++.
  *
- * IMUSE_BUNDLE sounds (Dig and CoMI .bun files: BundleMgr, BundleDirCache)
- * are not ported yet: opening one logs and fails.
+ * IMUSE_BUNDLE sounds (Dig and CoMI .bun files) each get a BundleMgr
+ * (dimuse_bndmgr.js) on the bundle named for the game, opened through
+ * vm.openBundleFile(name); the disk number and the bundle-loaded flags are
+ * the game variables "currentdisk", "music_bundle_loaded" and
+ * "voice_bundle_loaded" (vm.scummVar).
  */
 (function() {
   "use strict";
@@ -23,8 +26,10 @@
     }
     this._vm = scumm;
     this._disk = 0;
-    // BundleDirCache and BundleCodecs::initializeImcTables(): bundles not ported yet
-    this._cacheBundleDir = null;
+    // (guarded so Full Throttle still runs if dimuse_bndmgr.js and
+    // dimuse_codecs.js are not loaded)
+    this._cacheBundleDir = s.BundleDirCache ? new s.BundleDirCache(scumm) : null;
+    if (s.DiMUSECodecs) s.DiMUSECodecs.initializeImcTables();
   }
 
   var P = ImuseDigiSndMgr.prototype;
@@ -48,16 +53,67 @@
     return null;
   };
 
+  // _vm->VAR(...) by the variable's name
+  function VAR(vm, name, value) {
+    return vm.scummVar ? vm.scummVar(name, value) | 0 : 0;
+  }
+
   // openMusicBundle(SoundDesc *sound, int &disk): out.disk
   P.openMusicBundle = function(sound, out) {
-    log("iMUSE Digital: bundles not supported yet");
-    return false;
+    var result = false;
+    var compressed = {isCompressed: false};
+
+    sound.bundle = new s.BundleMgr(this._vm, this._cacheBundleDir);
+    if (this._vm._game == "comi") {
+      if (this._vm._demo) {
+        result = sound.bundle.open("music.bun", compressed);
+      } else {
+        if (out.disk == -1)
+          out.disk = VAR(this._vm, "currentdisk");
+        var musicfile = "musdisk" + out.disk + ".bun";
+
+        result = sound.bundle.open(musicfile, compressed);
+
+        // FIXME: Shouldn't we only set _disk if result == true?
+        this._disk = VAR(this._vm, "currentdisk") & 0xFF;
+      }
+    } else if (this._vm._game == "dig")
+      result = sound.bundle.open("digmusic.bun", compressed);
+    else
+      log("iMUSE Digital: ImuseDigiSndMgr::openMusicBundle() Don't know which bundle file to load");
+
+    VAR(this._vm, "music_bundle_loaded", result ? 1 : 0);
+
+    return result;
   };
 
   // openVoiceBundle(SoundDesc *sound, int &disk): out.disk
   P.openVoiceBundle = function(sound, out) {
-    log("iMUSE Digital: bundles not supported yet");
-    return false;
+    var result = false;
+    var compressed = {isCompressed: false};
+
+    sound.bundle = new s.BundleMgr(this._vm, this._cacheBundleDir);
+    if (this._vm._game == "comi") {
+      if (this._vm._demo) {
+        result = sound.bundle.open("voice.bun", compressed);
+      } else {
+        if (out.disk == -1)
+          out.disk = VAR(this._vm, "currentdisk");
+        var voxfile = "voxdisk" + out.disk + ".bun";
+
+        result = sound.bundle.open(voxfile, compressed);
+
+        // FIXME: Shouldn't we only set _disk if result == true?
+        this._disk = VAR(this._vm, "currentdisk") & 0xFF;
+      }
+    } else if (this._vm._game == "dig")
+      result = sound.bundle.open("digvoice.bun", compressed);
+    else
+      log("iMUSE Digital: ImuseDigiSndMgr::openVoiceBundle() Don't know which bundle file to load");
+
+    VAR(this._vm, "voice_bundle_loaded", result ? 1 : 0);
+
+    return result;
   };
 
   P.openSound = function(soundId, soundName, soundType, volGroupId, disk) {
@@ -72,6 +128,7 @@
       return null;
     }
 
+    var headerOutside = (this._vm._game == "comi") && !this._vm._demo;
     var result = false;
     var ptr = null;
     var out;
@@ -103,8 +160,13 @@
         return null;
       }
 
-      // Reading the first 0x2000 bytes of soundName from the bundle goes here
-      // (sound->bundle->readFile()), once bundles are ported
+      if (soundName.length) {
+        out = {compFinal: null};
+        if (sound.bundle.readFile(soundName, 0x2000, out, headerOutside) == 0 || out.compFinal == null) {
+          this.closeSound(sound);
+          return null;
+        }
+      }
 
       sound.resPtr = null;
       break;
@@ -127,7 +189,8 @@
 
     // (the resource unlock that follows here in the C++ is not needed)
 
-    // delete soundDesc->bundle; (bundles not ported yet)
+    // delete soundDesc->bundle;
+    if (soundDesc.bundle) soundDesc.bundle.close();
 
     clearSoundDesc(soundDesc);
   };
@@ -171,7 +234,11 @@
     }
 
     if (soundDesc) {
-      // (resource unlock and delete soundDesc->bundle not needed / not ported)
+      // (the resource unlock is not needed)
+
+      // delete soundDesc->bundle;
+      if (soundDesc.bundle) soundDesc.bundle.close();
+
       clearSoundDesc(soundDesc);
     }
   };

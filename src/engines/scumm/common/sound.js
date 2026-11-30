@@ -722,6 +722,17 @@
   s.startTalkSound = function(offset, length, mode, channel) {
     var t = this, src = ScummVM.source, sp = src && src.game == t._game && src.speech,
         ctx = ScummVM.audioContext, b, table, e, num = 0, i, start, size, decoding, play, dimuse, Off;
+    // The Dig and CoMI: playSpeech has started the line in iMUSE Digital
+    // already; the talking lasts as long as that sound plays
+    if (mode == DIGI_SND_MODE_TALKIE && (t._game == "dig" || t._game == "comi") && t._imuseDigital &&
+        t._imuseDigital !== s.dimuseSilent) {
+      var dd = t._imuseDigital;
+      t._digiSndMode = (t._digiSndMode || 0) | mode;
+      t._mouthSyncMode = true;
+      t._talkPlay = {done: false, channel: 0, dimuse: dd, started: ctx ? ctx.currentTime : 0,
+                     source: {stop: function() { dd.stopSound(s.DiMUSE.kTalkSoundID); }}};
+      return;
+    }
     if (!sp || !ctx || ctx.state != "running") return;
     b = sp.bytes;
     if (length > 8) num = (length - 8) >> 1;

@@ -44,7 +44,9 @@
     tentacle: {title: "Day of the Tentacle", version: 6, files: /^tentacle$/},
     samnmax: {title: "Sam & Max Hit the Road", version: 6, files: /^samnmax$/},
     // v7: the index and the rooms are .LA0 and .LA1, not XOR-ed
-    ft: {title: "Full Throttle", version: 7, files: /^ft$/}
+    ft: {title: "Full Throttle", version: 7, files: /^ft$/},
+    // The Dig's music and voices are iMUSE bundles, read whole up front
+    dig: {title: "The Dig", version: 7, files: /^dig$/, bundles: /\.bun$/i}
   };
 
   // Names games go by besides ScummVM's, normalised as norm() leaves them
@@ -57,7 +59,8 @@
     atlantis: ["fate of atlantis", "indiana jones fate of atlantis", "indy4"],
     indy3: ["indiana jones and the last crusade", "last crusade", "indy3"],
     zak: ["zak mckracken"],
-    ft: ["full throttle"]
+    ft: ["full throttle"],
+    dig: ["the dig"]
   };
 
   // Packs of several games, taken only on their exact names
@@ -370,6 +373,26 @@
           debug(1, "speech: " + err.message);
           report("No speech: " + err.message);
         });
+      }).then(function () {
+        // iMUSE Digital's bundles (The Dig): compressed in the archive too,
+        // so read whole, one after the other; a game without them plays on
+        // silent
+        var entries = support.bundles ? archive.entries.filter(function (e) {
+          return !junk(e.name) && support.bundles.test(base(e.name));
+        }) : [];
+        source.bundles = {};
+        return entries.reduce(function (done, e) {
+          return done.then(function () {
+            var label = "Reading " + base(e.name).toUpperCase();
+            report(label, 0);
+            return archive.read(e, function (f) { report(label, f); }).then(function (bytes) {
+              source.bundles[base(e.name).toLowerCase()] = bytes;
+            }, function (err) {
+              debug(1, "bundle: " + err.message);
+              report("No " + base(e.name).toUpperCase() + ": " + err.message);
+            });
+          });
+        }, Promise.resolve());
       }).then(function () {
         ScummVM.source = source;
         return source;

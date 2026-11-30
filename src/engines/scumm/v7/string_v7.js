@@ -273,12 +273,30 @@
       this.clearSubtitleQueue();
     },
 
+    // string.cpp ScummEngine_v7::playSpeech: The Dig's (and CoMI's) lines
+    // name their speech with their tag, which iMUSE Digital finds in the
+    // voice bundle; the talking then lasts as long as that sound plays
+    playSpeech: function(tag) {
+      var t = this, d = t._imuseDigital, D = ScummVM.engines.SCUMM.DiMUSE;
+      if (t._game == "dig" && t.scummVar("voice_mode") == 2) return;
+      if ((t._game != "dig" && t._game != "comi") || !tag || !d || !d.startVoice) return;
+      if (t._game == "comi" && !t._demo) tag += ".IMX";
+      t.stopTalkSound();
+      d.stopSound(D.kTalkSoundID);
+      d.startVoice(D.kTalkSoundID, tag, t._actorToPrintStrFor);
+      // queued: startTalkSound takes it up on the next processSfxQueues
+      t.talkSound(0, 0, 2);
+    },
+
     // actor.cpp ScummEngine_v7::actorTalk, the old system
     actorTalk: function(msg) {
       var t = this, a, conv = t.convertMessageToString(msg), i;
       t._charsetBuffer = [];
       for (i = 0; i < conv.length; i++) t._charsetBuffer.push(conv.charCodeAt(i) & 0xFF);
       t._charsetBuffer.push(0);
+
+      // the line's speech, if it has any
+      t.playSpeech(t._lastStringTag);
 
       if (!t._keepText) t.stopTalk();
       if (t._actorToPrintStrFor == 0xFF) {
