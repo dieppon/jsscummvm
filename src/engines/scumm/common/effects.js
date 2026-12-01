@@ -180,6 +180,24 @@
     }
   };
 
+  // palette.cpp setShadowPalette(slot, ...), v7's form: slot's 256 entries
+  // each themselves, but startColor..endColor the current palette's colour
+  // scaled by r, g, b / 256 (AKOS shadow mode 3 reads slot c for colour c)
+  s.setShadowPaletteSlot = function(slot, redScale, greenScale, blueScale, startColor, endColor) {
+    var t = this, i, p, base = slot * 256;
+    if (slot < 0 || slot >= 8) { error("setShadowPalette: invalid slot " + slot); return; }
+    if (startColor < 0 || startColor > 255 || endColor < 0 || endColor > 255 || endColor < startColor) {
+      error("setShadowPalette: invalid range from " + startColor + " to " + endColor);
+      return;
+    }
+    for (i = 0; i < 256; i++) t._shadowPalette[base + i] = i;
+    for (i = startColor; i <= endColor; i++) {
+      p = t._currentPalette[i] || [0, 0, 0];
+      t._shadowPalette[base + i] = t.remapPaletteColor((p[0] * redScale) >> 8, (p[1] * greenScale) >> 8,
+                                                       (p[2] * blueScale) >> 8, -1);
+    }
+  };
+
   // palManipulateInit: fade entries start..end towards the colours held in
   // string resources resID (red), resID+1 (green), resID+2 (blue) over
   // `time` frames

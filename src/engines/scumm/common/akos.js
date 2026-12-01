@@ -437,6 +437,27 @@
     queue.push({cmd: cmd, actor: actor, param1: param1, param2: param2});
   }
 
+  // actor.cpp Actor::remapActorPalette: the costume's colours (its RGBS
+  // block) scaled by r, g, b / 256, each set to the nearest colour of the
+  // room's palette (kernel functions 13 and 14: Full Throttle's actors in
+  // the dark or in coloured light)
+  s.remapActorPalette = function(a, rFact, gFact, bFact, threshold) {
+    var akos, akpl, rgbs, i, r, g, b, c;
+    if (!a || !a.isInCurrentRoom()) return;
+    akos = a.costume ? s.getResourceAddress("costume", a.costume) : null;
+    if (!akos) return;
+    akpl = block(akos, "AKPL");
+    rgbs = block(akos, "RGBS");
+    if (!akpl || !rgbs) return;
+    for (i = 0; i < akpl.size; i++) {
+      r = B(rgbs, i * 3); g = B(rgbs, i * 3 + 1); b = B(rgbs, i * 3 + 2);
+      c = B(akpl, i);
+      // generic palette entries keep their colour on shadowed actors
+      if (!a.shadow_mode || c >= 16)
+        a.palette[i] = s.remapPaletteColor((r * rFact) >> 8, (g * gFact) >> 8, (b * bFact) >> 8, threshold);
+    }
+  };
+
   // ScummEngine_v7::akos_processQueue: last queued first
   s.akosProcessQueue = function() {
     var q, a;

@@ -715,8 +715,8 @@
         break;
       case 13:
       case 14:
-        // remapActorPalette: not yet
-        log("o6_kernelSetFunctions: remapActorPalette not done (" + args[0] + ")");
+        a = derefActor(args[1], "o6_kernelSetFunctions:" + args[0]);
+        s.remapActorPalette(a, args[2], args[3], args[4], args[0] == 13 ? -1 : args[5]);
         break;
       case 15:
         s._smushFrameRate = args[1];
@@ -729,7 +729,8 @@
                       args[0] == 16 ? 1 : 0);
         break;
       case 20:
-        // iMUSE Digital's radio chatter: no iMUSE Digital yet
+        // iMUSE Digital's radio chatter (Full Throttle's radio voices)
+        if (s._imuseDigital && s._imuseDigital.setRadioChatterSFX) s._imuseDigital.setRadioChatterSFX(args[1]);
         break;
       case 107:
         a = derefActor(args[1], "o6_kernelSetFunctions: 107");
@@ -737,11 +738,10 @@
         break;
       case 108:
       case 109:
-        // v7's shadow palettes are slots of 256 (slot, r, g, b, start,
-        // end); only slot 0, the one v6's code knows, for now
-        var slot = args[0] == 108 ? args[1] : 0, p = args[0] == 108 ? args.slice(2) : args.slice(1);
-        if (slot == 0) s.setShadowPalette(p[0], p[1], p[2], p[3], p[4], 0, 256);
-        else log("o6_kernelSetFunctions: shadow palette slot " + slot + " not done");
+        // v7's shadow palettes are 8 slots of 256 (slot, r, g, b, start,
+        // end); 109 sets slot 0
+        if (args[0] == 108) s.setShadowPaletteSlot(args[1], args[2], args[3], args[4], args[5], args[6]);
+        else s.setShadowPaletteSlot(0, args[1], args[2], args[3], args[4], args[5]);
         break;
       case 117:
         s.freezeScripts(2);

@@ -76,7 +76,10 @@
     for(var i = 1; i < t._actors.length; i++)
       if(t._actors[i]) t._actors[i].hideActor();
     t.scummVar("room", room);
-    for(var p = 0; p < 256; p++) t._shadowPalette[p] = p;
+    // v7 has 8 shadow palettes, black until the room's scripts set them
+    // (room.cpp; ScummVM bug #1196); before, the one, each colour itself
+    if(t._version >= 7) for(var p = 0; p < 8 * 256; p++) t._shadowPalette[p] = 0;
+    else for(var p = 0; p < 256; p++) t._shadowPalette[p] = p;
     t._fullRedraw = true;
     t._currentRoom = room;
     t._roomResource = room;
