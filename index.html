@@ -2408,7 +2408,7 @@
     }
     /* In full screen on a touch screen the keys come along, four each side
        of the picture, the last of them to leave full screen: left and right held
-       sideways, above and below upright, see-through until pressed. On a
+       sideways, above and below upright, made of glass. On a
        phone the picture makes room for them; on a tablet it keeps the whole
        screen, and they lie over it. (Each rule twice: a browser drops a
        rule with a selector it does not know.) */
@@ -2464,14 +2464,53 @@
       .screen-container:fullscreen { --screen-w: min(100cqw - 200px, 100cqh * 4 / 3); }
       .screen-container:-webkit-full-screen { --screen-w: min(100cqw - 200px, 100cqh * 4 / 3); }
     }
-    /* see-through until pressed, on a phone as on a tablet */
+    /* in full screen, the keys are glass: the game shows through them,
+       blurred, with a lit edge (a phone as a tablet) */
     @media (hover: none) and (pointer: coarse) {
-      .screen-container:fullscreen .vkey { opacity: .4; transition: opacity .15s; }
-      .screen-container:-webkit-full-screen .vkey { opacity: .4; transition: opacity .15s; }
+      .screen-container:fullscreen .vkey {
+        background: linear-gradient(160deg, #ffffff38, #ffffff0d 45%, #ffffff14);
+        -webkit-backdrop-filter: blur(10px) saturate(160%);
+        backdrop-filter: blur(10px) saturate(160%);
+        border: 1px solid #ffffff40;
+        box-shadow:
+          inset 0 1px 0 #ffffff80,
+          inset 0 -1px 0 #ffffff1a,
+          0 4px 14px #0006;
+        color: #fff;
+        text-shadow: 0 1px 2px #0009;
+      }
+      .screen-container:fullscreen .vkey small { color: #ffffffb3; }
       .screen-container:fullscreen .vkey:active,
-      .screen-container:fullscreen .vkey[aria-pressed="true"] { opacity: .9; }
+      .screen-container:fullscreen .vkey[aria-pressed="true"] {
+        transform: translateY(1px);
+        background: linear-gradient(160deg, #ffffff59, #ffffff26 45%, #ffffff33);
+        box-shadow:
+          inset 0 1px 0 #ffffff99,
+          inset 0 -1px 0 #ffffff26,
+          0 2px 6px #0006;
+      }
+      .screen-container:-webkit-full-screen .vkey {
+        background: linear-gradient(160deg, #ffffff38, #ffffff0d 45%, #ffffff14);
+        -webkit-backdrop-filter: blur(10px) saturate(160%);
+        backdrop-filter: blur(10px) saturate(160%);
+        border: 1px solid #ffffff40;
+        box-shadow:
+          inset 0 1px 0 #ffffff80,
+          inset 0 -1px 0 #ffffff1a,
+          0 4px 14px #0006;
+        color: #fff;
+        text-shadow: 0 1px 2px #0009;
+      }
+      .screen-container:-webkit-full-screen .vkey small { color: #ffffffb3; }
       .screen-container:-webkit-full-screen .vkey:active,
-      .screen-container:-webkit-full-screen .vkey[aria-pressed="true"] { opacity: .9; }
+      .screen-container:-webkit-full-screen .vkey[aria-pressed="true"] {
+        transform: translateY(1px);
+        background: linear-gradient(160deg, #ffffff59, #ffffff26 45%, #ffffff33);
+        box-shadow:
+          inset 0 1px 0 #ffffff99,
+          inset 0 -1px 0 #ffffff26,
+          0 2px 6px #0006;
+      }
     }
 
     @media (prefers-reduced-motion: reduce) {
