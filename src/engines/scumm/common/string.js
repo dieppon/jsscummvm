@@ -53,6 +53,7 @@
     }
     t._textLayer = [];
     t._charsetHasMask = false;
+    t._textScreenID = 0;
     t._charsetBuffer = [];
     t._charsetBufPos = 0;
     t._charsetColor = 0;
@@ -261,18 +262,20 @@
     t.restoreCharsetBg();
   };
 
-  // gfx.cpp restoreCharsetBg: wipe the last message, wherever it was put --
-  // over the room, or (v1-v3) in the strip above it. Text in the verb area
-  // is the interface's and stays.
+  // gfx.cpp restoreCharsetBg: wipe the last message from the screen it was
+  // put on (_textScreenID) -- the room, (v1-v3) the strip above it, or the
+  // verb area under it, where Loom's intro prints its copyright. A message
+  // on another screen stays.
   s.restoreCharsetBg = function() {
-    var t = this, i, g, keep = [], vs = t._virtscreens[2], verbTop = vs ? vs.topline : 1e9;
+    var t = this, i, g, keep = [], vs = t._virtscreens[2], verbTop = vs ? vs.topline : 1e9,
+        inVerbs = t._textScreenID == 2;
     t._nextLeft = t._string[0].x;
     t._nextTop = t._string[0].y;
     if(t._charsetHasMask) {
       t._charsetHasMask = false;
       for(i = 0; i < t._textLayer.length; i++) {
         g = t._textLayer[i];
-        if(!(g.mask && (g.main || g.y < verbTop))) keep.push(g);
+        if(!(g.mask && ((g.main || g.y < verbTop) ? !inVerbs : inVerbs))) keep.push(g);
       }
       t._textLayer = keep;
     }
@@ -453,7 +456,10 @@
     t._disableOffsX = false;
     main = !vs || (y >= vs.topline && y < vs.topline + vs.h);
     t._textLayer.push({x: x, y: y, c: c, color: color, cs: cs.curId, main: main, mask: mask});
-    if(mask) t._charsetHasMask = true;
+    if(mask) {
+      t._charsetHasMask = true;
+      t._textScreenID = !main && t._virtscreens[2] && y >= t._virtscreens[2].topline ? 2 : 0;
+    }
     return x + g.w;
   };
 
