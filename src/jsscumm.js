@@ -488,7 +488,13 @@ function assert(condition) {
   // a box with depth, the spine down both its sides, as deep as the spine
   // is wide.
   // Pointed away from, it goes back; clicked, it loads as its spine does.
-  var turnStage = null, turnOpen = null, HOVER_MS = 650;
+  var turnStage = null, turnOpen = null, HOVER_MS = 650,
+      // a box on its way back, and what waits for it to be on the shelf
+      turnReturning = null, afterReturn = null;
+  function whenShelved(fn) {
+    if (turnReturning) afterReturn = fn;
+    else fn();
+  }
   var canHover = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
   function cssUrl(u) { return "url(\"" + String(u).replace(/["\\\n]/g, encodeURIComponent) + "\")"; }
   function takeDown(box, game) {
@@ -499,9 +505,12 @@ function assert(condition) {
       if (!img) { img = new Image(); img.src = cover; }
       clearTimeout(timer);
       timer = setTimeout(function() {
-        if (!box.matches(":hover") || box.classList.contains("no-spine")) return;
-        if (img.complete && img.naturalWidth) turn(box, game, img);
-        else img.onload = function() { if (box.matches(":hover")) turn(box, game, img); };
+        // none comes out while another is going back
+        whenShelved(function() {
+          if (!box.matches(":hover") || box.classList.contains("no-spine")) return;
+          if (img.complete && img.naturalWidth) turn(box, game, img);
+          else img.onload = function() { if (box.matches(":hover")) whenShelved(function() { turn(box, game, img); }); };
+        });
       }, HOVER_MS);
     });
     box.addEventListener("mouseleave", function() {
@@ -578,8 +587,18 @@ function assert(condition) {
         closed = true;
         clearTimeout(leaveTimer);
         if (turnOpen === state) turnOpen = null;
-        function gone() { el.remove(); box.classList.remove("is-taken"); }
+        function gone() {
+          el.remove();
+          box.classList.remove("is-taken");
+          if (turnReturning !== state) return;
+          turnReturning = null;
+          var next = afterReturn;
+          afterReturn = null;
+          if (next) next();
+        }
         if (now || !anim) { gone(); return; }
+        turnReturning = state;
+        el.style.pointerEvents = "none";
         // back the way it came, from wherever it has got to
         anim.onfinish = gone;
         anim.reverse();
