@@ -2408,9 +2408,9 @@
     }
     /* In full screen on a touch screen the keys come along, four each side
        of the picture, the last of them to leave full screen: left and right held
-       sideways, above and below upright. On a phone the picture makes room
-       for them; on a tablet it keeps the whole screen, and they lie over
-       it, see-through until pressed. (Each rule twice: a browser drops a
+       sideways, above and below upright, see-through until pressed. On a
+       phone the picture makes room for them; on a tablet it keeps the whole
+       screen, and they lie over it. (Each rule twice: a browser drops a
        rule with a selector it does not know.) */
     @media (hover: none) and (pointer: coarse) {
       .screen-container:fullscreen .vkeys {
@@ -2464,8 +2464,8 @@
       .screen-container:fullscreen { --screen-w: min(100cqw - 200px, 100cqh * 4 / 3); }
       .screen-container:-webkit-full-screen { --screen-w: min(100cqw - 200px, 100cqh * 4 / 3); }
     }
-    /* a tablet: the picture the whole screen, the keys over it */
-    @media (hover: none) and (pointer: coarse) and (min-width: 600px) and (min-height: 501px) {
+    /* see-through until pressed, on a phone as on a tablet */
+    @media (hover: none) and (pointer: coarse) {
       .screen-container:fullscreen .vkey { opacity: .4; transition: opacity .15s; }
       .screen-container:-webkit-full-screen .vkey { opacity: .4; transition: opacity .15s; }
       .screen-container:fullscreen .vkey:active,
