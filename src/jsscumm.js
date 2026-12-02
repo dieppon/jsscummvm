@@ -459,6 +459,7 @@ function assert(condition) {
       name.textContent = game.title;
       box.appendChild(name);
       shelf.appendChild(box);
+      takeDown(box, game);
       function plain() {
         box.classList.add("no-spine");
         box.classList.remove("has-spine");
@@ -479,6 +480,107 @@ function assert(condition) {
     });
     markCurrentGame();
     queueFit();
+  }
+
+  // --- a box taken off the shelf ------------------------------------------
+  // Pointed at for a moment (with a mouse: a touch screen has no pointing),
+  // a box comes off the shelf towards us and turns to show its front cover:
+  // a box with depth, the spine its left side, the depth the spine's width.
+  // Pointed away from, it goes back; clicked, it loads as its spine does.
+  var turnStage = null, turnOpen = null, HOVER_MS = 650;
+  var canHover = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  function cssUrl(u) { return "url(\"" + String(u).replace(/["\\\n]/g, encodeURIComponent) + "\")"; }
+  function takeDown(box, game) {
+    var cover = game.item && game.item.thumbnail, timer = 0, img = null;
+    if (!canHover || typeof cover != "string" || !/^https?:\/\//i.test(cover)) return;
+    box.addEventListener("mouseenter", function() {
+      if (turnOpen && turnOpen.box === box) { turnOpen.stay(); return; }
+      if (!img) { img = new Image(); img.src = cover; }
+      clearTimeout(timer);
+      timer = setTimeout(function() {
+        if (!box.matches(":hover") || box.classList.contains("no-spine")) return;
+        if (img.complete && img.naturalWidth) turn(box, game, img);
+        else img.onload = function() { if (box.matches(":hover")) turn(box, game, img); };
+      }, HOVER_MS);
+    });
+    box.addEventListener("mouseleave", function() {
+      clearTimeout(timer);
+      if (turnOpen && turnOpen.box === box) turnOpen.leave();
+    });
+  }
+  function turn(box, game, img) {
+    if (turnOpen) turnOpen.close(true);
+    if (!document.documentElement.classList.contains("has-room")) return;
+    if (!turnStage) {
+      turnStage = document.createElement("div");
+      turnStage.className = "box3d-stage";
+      turnStage.setAttribute("aria-hidden", "true");
+      document.body.appendChild(turnStage);
+    }
+    var r = box.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight,
+        cs = getComputedStyle(box),
+        H = Math.min(vh * 0.62, 460), W = H * img.naturalWidth / img.naturalHeight,
+        D = H * (r.width / r.height),
+        s = r.height / H,
+        // from where the spine stands, out and down a little, kept on screen
+        x0 = r.left + r.width / 2, y0 = r.top + r.height / 2,
+        x1 = Math.max(W / 2 + 24, Math.min(vw - W / 2 - 24, x0 + W * 0.35)),
+        y1 = Math.max(H / 2 + 16, Math.min(vh - H / 2 - 16, y0 + H * 0.35)),
+        el = document.createElement("div"), face;
+    el.className = "box3d" + (box.classList.contains("unsupported") ? " unsupported" : "");
+    el.style.width = W + "px";
+    el.style.height = H + "px";
+    el.style.setProperty("--d", D + "px");
+    el.style.setProperty("--w-half", W / 2 + "px");
+    el.style.setProperty("--h-half", H / 2 + "px");
+    el.style.setProperty("--spine-bg", cs.getPropertyValue("--spine-bg") || "#3a3f5a");
+    [["front", cssUrl(img.src)], ["back", ""], ["spine", box.style.backgroundImage],
+     ["side", ""], ["top", ""], ["bottom", ""]].forEach(function(f) {
+      face = document.createElement("i");
+      face.className = "box3d-" + f[0];
+      if (f[1]) face.style.backgroundImage = f[1];
+      el.appendChild(face);
+    });
+    function at(x, y, scale, z, ry, rx) {
+      return "translate3d(" + (x - W / 2) + "px," + (y - H / 2) + "px,0) scale3d(" + scale + "," + scale + "," + scale +
+             ") translateZ(" + z + "px) rotateY(" + ry + "deg) rotateX(" + rx + "deg)";
+    }
+    // on the shelf: spine to us, its face where the spine picture is
+    var onShelf = at(x0, y0, s, -W / 2, 90, 0), inHand = at(x1, y1, 1, -D / 2, 22, 4);
+    el.style.transform = onShelf;
+    // seen from straight in front of where it is held
+    turnStage.style.perspectiveOrigin = x1 + "px " + y1 + "px";
+    turnStage.appendChild(el);
+    box.classList.add("is-taken");
+    el.getBoundingClientRect();
+    el.classList.add("is-turning");
+    el.style.transform = inHand;
+
+    var leaveTimer = 0, closed = false, over = true;
+    var state = {
+      box: box,
+      stay: function() { over = true; clearTimeout(leaveTimer); },
+      leave: function() {
+        over = false;
+        clearTimeout(leaveTimer);
+        leaveTimer = setTimeout(function() { if (!over) state.close(); }, 200);
+      },
+      close: function(now) {
+        if (closed) return;
+        closed = true;
+        clearTimeout(leaveTimer);
+        if (turnOpen === state) turnOpen = null;
+        function gone() { el.remove(); box.classList.remove("is-taken"); }
+        if (now) { gone(); return; }
+        el.style.transform = onShelf;
+        el.addEventListener("transitionend", function(e) { if (e.target === el) gone(); });
+        setTimeout(gone, 900);
+      }
+    };
+    el.addEventListener("mouseenter", state.stay);
+    el.addEventListener("mouseleave", state.leave);
+    el.addEventListener("click", function() { state.close(true); box.click(); });
+    turnOpen = state;
   }
 
   // The game in the machine (dos-shell.js says, as it starts one and as the

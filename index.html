@@ -1460,6 +1460,66 @@
     .room-shelf > [data-game="samnmax"]  { --spine-bg: #fdf8d9; --spine-ink: #e8861c; --aspect: .1669; }
     .room-shelf > [data-game="tentacle"] { --spine-bg: #fac376; --spine-ink: #7b3f8f; --aspect: .19; }
     .room-shelf > [data-game="zak"]      { --spine-bg: #388578; --spine-ink: #f5d33c; --aspect: .1062; }
+    /* a box taken off the shelf to look at (jsscumm.js turn): a cuboid of
+       its front cover, the spine its left side, as deep as the spine is
+       wide, the rest of it in the spine's colour */
+    .room-shelf > .is-taken { visibility: hidden; }
+    .box3d-stage {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      perspective: 1400px;
+      pointer-events: none;
+    }
+    .box3d {
+      position: absolute;
+      left: 0;
+      top: 0;
+      transform-style: preserve-3d;
+      pointer-events: auto;
+      cursor: pointer;
+    }
+    .box3d.is-turning { transition: transform .7s cubic-bezier(.2, .7, .2, 1); }
+    .box3d > i {
+      position: absolute;
+      display: block;
+      background: var(--spine-bg) center / 100% 100% no-repeat;
+      backface-visibility: hidden;
+    }
+    .box3d > i::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+    }
+    .box3d-front, .box3d-back { inset: 0; }
+    .box3d-front { transform: translateZ(calc(var(--d) / 2)); }
+    /* the cover lit from the front, its edges worn round a little */
+    .box3d-front::after { background: linear-gradient(105deg, #fff2, #fff0 30%, #0000 70%, #0003); box-shadow: inset 0 0 0 1px #0004; }
+    .box3d-back { transform: rotateY(180deg) translateZ(calc(var(--d) / 2)); }
+    .box3d-back::after { background: #0005; }
+    .box3d-spine, .box3d-side {
+      top: 0;
+      bottom: 0;
+      width: var(--d);
+      left: calc(50% - var(--d) / 2);
+    }
+    .box3d-spine { transform: rotateY(-90deg) translateZ(var(--w-half, 0px)); }
+    .box3d-side { transform: rotateY(90deg) translateZ(var(--w-half, 0px)); }
+    .box3d-side::after { background: #0006; }
+    .box3d-top, .box3d-bottom {
+      left: 0;
+      right: 0;
+      height: var(--d);
+      top: calc(50% - var(--d) / 2);
+    }
+    .box3d-top { transform: rotateX(90deg) translateZ(var(--h-half, 0px)); }
+    .box3d-top::after { background: linear-gradient(#fff3, #0002); }
+    .box3d-bottom { transform: rotateX(-90deg) translateZ(var(--h-half, 0px)); }
+    .box3d-bottom::after { background: #0008; }
+    /* the spine turning away from the light as the cover comes round */
+    .box3d-spine::after { background: linear-gradient(90deg, #0000, #0003); }
+    .box3d.unsupported > i { filter: grayscale(1); }
+
     /* a game with no spine picture gets a plain box with its name on it */
     .room-shelf > .no-spine {
       width: .85em;
@@ -2820,7 +2880,7 @@
     and any of them may not work properly.
   </p>
 
-  <script type="text/javascript" src="src/jsscumm.js?v=eae1f660"></script>
+  <script type="text/javascript" src="src/jsscumm.js?v=ff872477"></script>
   <script type="text/javascript" src="src/system.js?v=009747c0"></script>
   <script type="text/javascript" src="src/stream.js?v=e108ba4e"></script>
   <script type="text/javascript" src="src/engines/scumm/common/scumm.js?v=2bf207bf"></script>
