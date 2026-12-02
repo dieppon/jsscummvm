@@ -449,6 +449,21 @@
       letter-spacing: 0;
     }
 
+    /* the text painted as the VGA drew it, on a screen under 2x
+       (dos-shell.js): the page's text stays over it, unseen, but for the
+       cursor */
+    .dos-vga {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: none;
+      pointer-events: none;
+    }
+    .dos.is-vga .dos-vga { display: block; }
+    .dos.is-vga .dos-out { color: transparent; text-shadow: none; }
+    .dos.is-vga .dos-cursor::after { background: linear-gradient(#0000 81.25%, #aaa 0 93.75%, #0000 0); }
+
     /* The cursor is not the "_" glyph but the VGA's own: scan lines 13 and
        14 of the 16 in the character's cell, the whole cell wide, in the
        text's colour, on for 16 frames and off for 16 at 70Hz. */
@@ -3004,6 +3019,6 @@
   <script type="text/javascript" src="src/zip.js?v=bae04635"></script>
   <script type="text/javascript" src="src/scummvm-games.js?v=09f0bf92"></script>
   <script type="text/javascript" src="src/feed.js?v=3a878ab4"></script>
-  <script type="text/javascript" src="src/dos-shell.js?v=aed1174c"></script>
+  <script type="text/javascript" src="src/dos-shell.js?v=762014a7"></script>
 </body>
 </html>

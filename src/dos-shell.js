@@ -69,6 +69,29 @@
   /* --- state ----------------------------------------------------------- */
 
   var root, screenEl, viewEl, out, field, powerBtn;
+  // The text as the VGA drew it: the font is pixel art, 8x16 at 16px, so
+  // 80x25 is 640x400. Fitted to the screen it lands on a fractional size,
+  // which a 2x display draws well but a 1x one cannot (rows of each glyph
+  // dropped or doubled, letters misshapen). There, the text is painted at
+  // 16px into a 640x400 canvas that is stretched to the screen as the
+  // monitor stretched it; the page's text stays, unseen, under it for
+  // selecting and for the cursor.
+  var FONT = '16px "Less Perfect DOS VGA"', CELL_W = 8, CELL_H = 16;
+  var vga = null, vgaCtx = null, vgaFont = false;
+  function vgaWanted() { return vgaFont && (window.devicePixelRatio || 1) < 2; }
+  function paint(view) {
+    var dos = out && out.parentNode, on = vgaWanted(), i;
+    if (dos) dos.classList.toggle("is-vga", on);
+    if (!on || !vgaCtx) return;
+    vgaCtx.clearRect(0, 0, COLS * CELL_W, ROWS * CELL_H);
+    if (!view) return;
+    vgaCtx.font = FONT;
+    vgaCtx.textBaseline = "top";
+    vgaCtx.fillStyle = "#aaa";
+    vgaCtx.shadowColor = "rgba(170,170,170,.45)";
+    vgaCtx.shadowBlur = 2;
+    for (i = 0; i < view.length; i++) vgaCtx.fillText(view[i], 0, i * CELL_H);
+  }
   var cwd = "C:\\";
   var lines = [];
   var current = "";
@@ -110,10 +133,11 @@
   }
 
   function render() {
-    if (off) { out.innerHTML = ""; return; }
+    if (off) { out.innerHTML = ""; paint(null); return; }
     var view = lines.slice(), showPrompt = !booting && !running && !waiting;
     if (showPrompt) view.push(cwd + ">" + current);
     view = view.slice(-ROWS);
+    paint(view);
 
     var html, pos, last, before;
     if (!showPrompt) { out.innerHTML = esc(view.join("\n")); return; }
@@ -940,6 +964,17 @@
     screenEl = document.querySelector(".screen-container");
     viewEl = document.querySelector(".screen-view");
     out = document.getElementById("dos-out");
+    if (out) {
+      vga = document.createElement("canvas");
+      vga.className = "dos-vga";
+      vga.width = COLS * CELL_W;
+      vga.height = ROWS * CELL_H;
+      vga.setAttribute("aria-hidden", "true");
+      out.parentNode.insertBefore(vga, out);
+      vgaCtx = vga.getContext("2d");
+      if (document.fonts && document.fonts.load)
+        document.fonts.load(FONT).then(function(f) { vgaFont = !!(f && f.length); render(); }, function() {});
+    }
     field = document.getElementById("dos-input");
     powerBtn = document.getElementById("crt-power");
     if (!root || !out || !field || !powerBtn) return;
@@ -953,9 +988,11 @@
     fit();
     // measure on the next frame: during a resize the box has not reflowed
     // yet, so fitting immediately sizes the grid to the old dimensions
+    // (moved to a screen of another pixel density, too: the canvas text
+    // is for under 2x)
     window.addEventListener("resize", function () {
-      if (window.requestAnimationFrame) window.requestAnimationFrame(fit);
-      else fit();
+      if (window.requestAnimationFrame) window.requestAnimationFrame(function() { fit(); render(); });
+      else { fit(); render(); }
     });
     // fit() measures the resolved font, so it has to run again once the
     // webfont arrives -- otherwise the grid is sized to the fallback
