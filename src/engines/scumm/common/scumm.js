@@ -355,8 +355,29 @@ var NUM_SENTENCE = 6;
       if(t._shouldQuit) return true;
       return false;
     },
+    // Monkey Island 2's copy protection (room 108, the code wheel's
+    // "Recipe for worms"): any answer passes, as readVar gives the right one
+    // for the one typed (script.js, ScummVM's own way past it), so it is
+    // answered here for the player: two digits a blank, then Enter, a key
+    // at a time and never the same key twice in a row (the screen drops a
+    // repeat), again if a key went astray. Var 490 holds the answer once
+    // it has gone in; the difficulty choice after it is the player's.
+    answerCopyProtection: function() {
+      var t = this, cp = t._copyAnswer, now = Date.now(), key;
+      if (t._game != "monkey2" || t._currentRoom != 108 || t._scummVars[490]) { t._copyAnswer = null; return; }
+      if (!cp) cp = t._copyAnswer = {at: now + 3000, i: 0};
+      if (now < cp.at || t._keyQueue.length) return;
+      key = ["1", "2", "1", "2", "Enter", "", "Backspace", "Backspace", "Backspace", "Backspace"][cp.i];
+      cp.i = (cp.i + 1) % 10;
+      cp.at = now + (key ? 350 : 2000);
+      if (key == "Enter") t._keyQueue.push({code: "Enter", ascii: 13});
+      else if (key == "Backspace") t._keyQueue.push({code: "Backspace", ascii: 8});
+      else if (key) t._keyQueue.push({code: "Digit" + key, ascii: key.charCodeAt(0)});
+    },
     processInput: function() {
-      var t = this, vs, key = t._keyQueue.shift() || null;
+      var t = this, vs, key;
+      t.answerCopyProtection();
+      key = t._keyQueue.shift() || null;
 
       // clip the pointer, then derive the virtual (room-space) position
       if(t._mouse.x < 0) t._mouse.x = 0;
