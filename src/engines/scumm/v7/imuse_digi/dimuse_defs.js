@@ -193,6 +193,38 @@
   s.dimuseNewWaveOutParams = function() {
     return {bytesPerSample: 0, numChannels: 0, mixBuf: null, mixBufSize: 0, sizeSampleKB: 0};
   };
+  /*
+   * Saved games: ScummVM's Common::Serializer, as a JSON object. `ser` is
+   * {saving, data}; each part syncs its fields under its own key, saving
+   * them into data or setting them back from it. A field the save does not
+   * have is left as it is.
+   */
+  s.dimuseSync = function(ser, key, obj, fields) {
+    var d, i;
+    if (ser.saving) {
+      d = ser.data[key] = {};
+      for (i = 0; i < fields.length; i++) d[fields[i]] = obj[fields[i]];
+    } else {
+      d = ser.data[key] || {};
+      for (i = 0; i < fields.length; i++) if (d[fields[i]] !== undefined) obj[fields[i]] = d[fields[i]];
+    }
+  };
+  s.dimuseSyncList = function(ser, key, list, fields) {
+    var out, d, i, j;
+    if (ser.saving) {
+      out = ser.data[key] = [];
+      for (i = 0; i < list.length; i++) {
+        d = {};
+        for (j = 0; j < fields.length; j++) d[fields[j]] = list[i][fields[j]];
+        out.push(d);
+      }
+    } else {
+      out = ser.data[key] || [];
+      for (i = 0; i < list.length && i < out.length; i++)
+        for (j = 0; j < fields.length; j++) if (out[i][fields[j]] !== undefined) list[i][fields[j]] = out[i][fields[j]];
+    }
+  };
+
   // dimuse_sndmgr.h SoundDesc
   s.dimuseNewSoundDesc = function() {
     return {inUse: false, scheduledForDealloc: false, resPtr: null, resSize: 0, resCurOffset: 0, name: "", soundId: 0, bundle: null};

@@ -29,7 +29,7 @@
   };
 
   P.waveSaveLoad = function(ser) {
-    // save/load not ported yet
+    this.tracksSaveLoad(ser);
   };
 
   P.waveUpdateGroupVolumes = function() {

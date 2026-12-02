@@ -50,8 +50,31 @@
 
   var P = IMuseDigiFilesHandler.prototype;
 
+  // The sounds that were open, opened again. A line of speech is not kept:
+  // loading wipes its text, so its voice is not brought back either
+  // (ScummVM reopens the speech file and carries on with the line).
   P.saveLoad = function(ser) {
-    // save/load not ported yet
+    var sounds = this._sound.getSounds(), ids, l, cur;
+
+    if (ser.saving) {
+      ids = [];
+      for (l = 0; l < D.MAX_IMUSE_SOUNDS; l++) ids.push(sounds[l].soundId);
+      ser.data.files = {sounds: ids};
+      return;
+    }
+
+    // close prior sounds, as we are reloading
+    for (l = 0; l < D.MAX_IMUSE_SOUNDS; l++)
+      this._sound.closeSound(sounds[l]);
+
+    ids = (ser.data.files && ser.data.files.sounds) || [];
+    for (l = 0; l < ids.length; l++) {
+      cur = ids[l];
+      if (cur && cur != D.kTalkSoundID) {
+        this.openSound(cur);
+        this.closeSound(cur);
+      }
+    }
   };
 
   P.getSoundAddrData = function(soundId) {

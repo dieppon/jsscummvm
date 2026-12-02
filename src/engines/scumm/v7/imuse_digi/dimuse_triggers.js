@@ -74,7 +74,11 @@
   };
 
   P.saveLoad = function(ser) {
-    // save/load not ported yet
+    var args = ["opcode", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j"];
+    s.dimuseSyncList(ser, "trigs", this._trigs, ["sound", "text", "clearLater"].concat(args));
+    s.dimuseSyncList(ser, "defers", this._defers, ["counter"].concat(args));
+    if (!ser.saving)
+      this._defersOn = 1;
   };
 
   P.setTrigger = function(soundId, marker, opcode, d, e, f, g, h, i, j, k, l, m, n) {

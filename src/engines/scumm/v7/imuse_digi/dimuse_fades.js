@@ -122,7 +122,10 @@
   };
 
   P.saveLoad = function(ser) {
-    // save/load not ported yet
+    s.dimuseSyncList(ser, "fades", this._fades, ["status", "sound", "param", "currentVal", "counter",
+                                                 "length", "slope", "slopeMod", "modOvfloCounter", "nudge"]);
+    if (!ser.saving)
+      this._fadesOn = 1;
   };
 
   P.clearAllFades = function() {

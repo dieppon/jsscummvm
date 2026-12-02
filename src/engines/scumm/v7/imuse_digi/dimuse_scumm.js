@@ -80,25 +80,17 @@
   s.isSmushActive = function() { return !!this._smushActive; };
 
   /*
-   * Saved games. ScummVM serialises iMUSE Digital whole (cmdsSaveLoad);
-   * this keeps what its loader for older saves keeps -- the music's state,
-   * sequence, cue and attributes, from which the music starts again -- and
-   * the sound effects that were playing (the room's wind and the like),
-   * which start again from the top with their volume and pan.
+   * Saved games, as ScummVM's saveLoadEarly does them: iMUSE Digital whole
+   * (diMUSESaveLoad) -- the sounds that were open, the fades and triggers
+   * under way, and every track with where it had got to -- so the music
+   * and the room's sounds carry on from the same place, mid-fade and all.
    */
+  var FULL_STATE = 2;
   if (s.IMuseDigital) {
     s.IMuseDigital.prototype.saveState = function() {
-      var D = s.DiMUSE, sfx = [], tr;
-      for (tr = this._trackList; tr; tr = tr.next) {
-        if (!tr.soundId || tr.soundId == D.kTalkSoundID) continue;
-        if (tr.group == D.DIMUSE_GROUP_MUSIC || tr.group == D.DIMUSE_GROUP_MUSICEFF || tr.group == D.DIMUSE_GROUP_SPEECH) continue;
-        sfx.push({soundId: tr.soundId, priority: tr.priority, vol: tr.vol, pan: tr.pan, group: tr.group});
-      }
-      return {
-        state: this._curMusicState, seq: this._curMusicSeq, cue: this._curMusicCue,
-        nextSeq: this._nextSeqToPlay, radio: !!this._radioChatterSFX,
-        attributes: Array.prototype.slice.call(this._attributes), sfx: sfx
-      };
+      var ser = {saving: true, data: {format: FULL_STATE}};
+      this.diMUSESaveLoad(ser);
+      return ser.data;
     };
     // dimuse_engine.cpp saveLoadEarly, loading
     s.IMuseDigital.prototype.loadState = function(st) {
@@ -106,6 +98,13 @@
       this.diMUSEStopAllSounds();
       if (this._filesHandler.closeSoundImmediatelyById) this._filesHandler.closeSoundImmediatelyById(D.kTalkSoundID);
       if (!st) return;
+      if (st.format == FULL_STATE) {
+        this.diMUSESaveLoad({saving: false, data: st});
+        return;
+      }
+      // a save from before: like ScummVM's loader for its older saves, the
+      // music's state, sequence and cue start again, and the sound effects
+      // that were playing start from the top with their volume and pan
       for (i = 0; i < this._attributes.length; i++) this._attributes[i] = (st.attributes && st.attributes[i]) | 0;
       this._radioChatterSFX = !!st.radio;
       this._nextSeqToPlay = st.nextSeq | 0;

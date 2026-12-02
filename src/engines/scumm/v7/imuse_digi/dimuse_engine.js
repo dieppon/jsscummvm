@@ -895,8 +895,9 @@
     return this.cmdsHandleCmd(D.DIMUSE_C_RESUME);
   };
 
-  // save/load not ported yet
-  P.diMUSESaveLoad = function() {};
+  P.diMUSESaveLoad = function(ser) {
+    this.cmdsSaveLoad(ser);
+  };
 
   P.diMUSESetGroupVol = function(groupId, volume) {
     return this.cmdsHandleCmd(D.DIMUSE_C_SET_GRP_VOL, null, groupId, volume);

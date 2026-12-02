@@ -117,8 +117,49 @@
     return this._dispatches[trackId];
   };
 
-  // save/load not ported yet
-  P.dispatchSaveLoad = function() {};
+  var DISPATCH_FIELDS = ["wordSize", "sampleRate", "channelCount", "currentOffset", "audioRemaining",
+                         "streamBufID", "streamErrFlag", "fadeOffset", "fadeRemaining", "fadeWordSize",
+                         "fadeSampleRate", "fadeChannelCount", "fadeSyncFlag", "fadeSyncDelta",
+                         "fadeVol", "fadeSlope", "vocLoopStartingPoint"];
+
+  P.dispatchSaveLoad = function(ser) {
+    var l, d, saved, map;
+
+    s.dimuseSyncList(ser, "dispatches", this._dispatches, DISPATCH_FIELDS);
+
+    if (ser.saving) {
+      // each dispatch's map, and whether it had a stream: ScummVM keeps the
+      // whole map; an unused one is all zeroes and is left out here
+      saved = ser.data.dispatches;
+      for (l = 0; l < D.DIMUSE_MAX_DISPATCHES; l++) {
+        d = this._dispatches[l];
+        saved[l].hasStream = d.streamPtr ? 1 : 0;
+        map = d.map;
+        saved[l].map = d.trackPtr && d.trackPtr.soundId ? Array.prototype.slice.call(map) : null;
+      }
+      return;
+    }
+
+    saved = ser.data.dispatches || [];
+    for (l = 0; l < D.DIMUSE_MAX_DISPATCHES; l++) {
+      d = this._dispatches[l];
+      d.map.fill(0);
+      if (saved[l] && saved[l].map) d.map.set(saved[l].map);
+      // only a sign that there was a stream: dispatchRestoreStreamZones
+      // starts it again
+      d.streamPtr = saved[l] && saved[l].hasStream ? {} : null;
+      d.streamZoneList = null;
+    }
+
+    for (l = 0; l < D.DIMUSE_LARGE_FADES; l++)
+      this._dispatchLargeFadeFlags[l] = 0;
+
+    for (l = 0; l < D.DIMUSE_SMALL_FADES; l++)
+      this._dispatchSmallFadeFlags[l] = 0;
+
+    for (l = 0; l < D.DIMUSE_MAX_STREAMZONES; l++)
+      this._streamZones[l].useFlag = 0;
+  };
 
   P.dispatchRestoreStreamZones = function() {
     var curDispatchPtr, curStreamZone, i;

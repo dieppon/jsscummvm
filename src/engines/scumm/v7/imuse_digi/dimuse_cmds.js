@@ -164,8 +164,26 @@
     return result;
   };
 
-  // save/load not ported yet
-  P.cmdsSaveLoad = function() {};
+  // Serialised in this order: the open files, fades, triggers, then (through
+  // waveSaveLoad and tracksSaveLoad) the dispatches and tracks, and last
+  // the state and sequence, attributes and Full Throttle's cue
+  P.cmdsSaveLoad = function(ser) {
+    var i, attrs;
+
+    this._filesHandler.saveLoad(ser);
+    this._fadesHandler.saveLoad(ser);
+    this._triggersHandler.saveLoad(ser);
+    this.waveSaveLoad(ser);
+    s.dimuseSync(ser, "cmds", this, ["_curMusicState", "_curMusicSeq", "_nextSeqToPlay",
+                                     "_radioChatterSFX", "_curMusicCue"]);
+
+    if (ser.saving) {
+      ser.data.attributes = Array.prototype.slice.call(this._attributes);
+    } else {
+      attrs = ser.data.attributes || [];
+      for (i = 0; i < this._attributes.length; i++) this._attributes[i] = attrs[i] | 0;
+    }
+  };
 
   P.cmdsStartSound = function(soundId, priority) {
     var src = this._filesHandler.getSoundAddrData(soundId);

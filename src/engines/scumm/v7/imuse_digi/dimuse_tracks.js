@@ -83,7 +83,37 @@
   };
 
   P.tracksSaveLoad = function(ser) {
-    // save/load not ported yet
+    var l, track, h;
+
+    this.dispatchSaveLoad(ser);
+
+    // (COMI's sync data would go here too)
+    s.dimuseSyncList(ser, "tracks", this._tracks, ["soundId", "marker", "group", "priority", "vol",
+                                                   "effVol", "pan", "detune", "transpose", "pitchShift",
+                                                   "mailbox", "jumpHook"]);
+
+    if (ser.saving)
+      return;
+
+    this._trackList = null;
+    for (l = 0; l < this._trackCount; l++) {
+      track = this._tracks[l];
+      // speech is not brought back (see the files handler)
+      if (track.soundId == D.kTalkSoundID) track.soundId = 0;
+      track.prev = null;
+      track.next = null;
+      track.dispatchPtr = this.dispatchGetDispatchByTrackId(l);
+      track.dispatchPtr.trackPtr = track;
+      if (track.soundId) {
+        h = {list: this._trackList};
+        this.addTrackToList(h, track);
+        this._trackList = h.list;
+      } else {
+        track.dispatchPtr.streamPtr = null;
+      }
+    }
+
+    this.dispatchRestoreStreamZones();
   };
 
   P.tracksSetGroupVol = function() {
