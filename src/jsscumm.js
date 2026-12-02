@@ -437,6 +437,8 @@ function assert(condition) {
   // the feed gives it (made as wide as that picture is for its height), or
   // just its name if it has none. Clicking one loads that game, after
   // asking first; not the game already in the machine.
+  // how many characters of a name fit down a box at the full size
+  var NAME_FITS = 25;
   function stockShelf(games) {
     var shelf = document.querySelector(".room-shelf");
     if (!shelf) return;
@@ -455,8 +457,11 @@ function assert(condition) {
       // a click leaves the focus where it was (the DOS prompt, say), for the
       // box to give back when it closes
       box.addEventListener("mousedown", function(e) { e.preventDefault(); });
-      // the name shows until the spine picture has come (index.html)
+      // the name shows until the spine picture has come (index.html),
+      // smaller the longer it is, so the whole of it fits down the box
       name.textContent = game.title;
+      if (game.title.length > NAME_FITS)
+        name.style.fontSize = (0.32 * NAME_FITS / game.title.length).toFixed(3) + "em";
       box.appendChild(name);
       shelf.appendChild(box);
       takeDown(box, game);
