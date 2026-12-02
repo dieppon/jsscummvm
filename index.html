@@ -1530,10 +1530,12 @@
     .box3d-spine::after { background: linear-gradient(90deg, #0000, #0003); }
     .box3d.unsupported > i { filter: grayscale(1); }
 
-    /* a game with no spine picture gets a plain box with its name on it */
+    /* a game with no spine picture gets a plain box with its name on it,
+       in its spine's colours where they are known (above), else blue and
+       gold; shaded round where the cardboard folds */
     .room-shelf > .no-spine {
       width: .85em;
-      background: linear-gradient(90deg, #23264a, #3b4180 40%, #2a2e5a);
+      background: linear-gradient(90deg, #0004, #fff1 40%, #0003), var(--spine-bg, #2f3466);
     }
 
     /* a cork board in an aluminium frame, things pinned to it */
