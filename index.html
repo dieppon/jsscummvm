@@ -1461,7 +1461,7 @@
     .room-shelf > [data-game="tentacle"] { --spine-bg: #fac376; --spine-ink: #7b3f8f; --aspect: .19; }
     .room-shelf > [data-game="zak"]      { --spine-bg: #388578; --spine-ink: #f5d33c; --aspect: .1062; }
     /* a box taken off the shelf to look at (jsscumm.js turn): a cuboid of
-       its front cover, the spine its left side, as deep as the spine is
+       its front cover, the spine down both sides, as deep as the spine is
        wide, the rest of it in the spine's colour */
     .room-shelf > .is-taken { visibility: hidden; }
     .box3d-stage {
@@ -1505,7 +1505,7 @@
     }
     .box3d-spine { transform: rotateY(-90deg) translateZ(var(--w-half, 0px)); }
     .box3d-side { transform: rotateY(90deg) translateZ(var(--w-half, 0px)); }
-    .box3d-side::after { background: #0006; }
+    .box3d-side::after { background: #0004; }
     .box3d-top, .box3d-bottom {
       left: 0;
       right: 0;
@@ -2880,7 +2880,7 @@
     and any of them may not work properly.
   </p>
 
-  <script type="text/javascript" src="src/jsscumm.js?v=ff872477"></script>
+  <script type="text/javascript" src="src/jsscumm.js?v=77cdb0e2"></script>
   <script type="text/javascript" src="src/system.js?v=009747c0"></script>
   <script type="text/javascript" src="src/stream.js?v=e108ba4e"></script>
   <script type="text/javascript" src="src/engines/scumm/common/scumm.js?v=2bf207bf"></script>

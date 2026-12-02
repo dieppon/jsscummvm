@@ -485,7 +485,8 @@ function assert(condition) {
   // --- a box taken off the shelf ------------------------------------------
   // Pointed at for a moment (with a mouse: a touch screen has no pointing),
   // a box comes off the shelf towards us and turns to show its front cover:
-  // a box with depth, the spine its left side, the depth the spine's width.
+  // a box with depth, the spine down both its sides, as deep as the spine
+  // is wide.
   // Pointed away from, it goes back; clicked, it loads as its spine does.
   var turnStage = null, turnOpen = null, HOVER_MS = 650;
   var canHover = window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
@@ -535,7 +536,7 @@ function assert(condition) {
     el.style.setProperty("--h-half", H / 2 + "px");
     el.style.setProperty("--spine-bg", cs.getPropertyValue("--spine-bg") || "#3a3f5a");
     [["front", cssUrl(img.src)], ["back", ""], ["spine", box.style.backgroundImage],
-     ["side", ""], ["top", ""], ["bottom", ""]].forEach(function(f) {
+     ["side", box.style.backgroundImage], ["top", ""], ["bottom", ""]].forEach(function(f) {
       face = document.createElement("i");
       face.className = "box3d-" + f[0];
       if (f[1]) face.style.backgroundImage = f[1];
