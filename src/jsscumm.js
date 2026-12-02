@@ -620,12 +620,17 @@ function assert(condition) {
     var p;
     if (!canFullscreen()) return;
     if (fullscreenElement()) p = (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-    else p = (fsTarget.requestFullscreen || fsTarget.webkitRequestFullscreen).call(fsTarget);
+    else {
+      // asked for with full screen, so Esc is the game's from the start
+      lockEscape(true);
+      p = (fsTarget.requestFullscreen || fsTarget.webkitRequestFullscreen).call(fsTarget);
+    }
     if (p && p.catch) p.catch(function() {});
   };
   // In full screen, Esc goes to the game (skip the scene) where the browser
   // lets a page have it (Chrome, Edge): holding it down leaves full screen.
-  // Elsewhere Esc leaves full screen, and Backspace skips (pressKey).
+  // Elsewhere Esc leaves full screen, and Backspace skips (pressKey). Only
+  // on an https page: over plain http the browser has no keyboard lock.
   function lockEscape(on) {
     var kb = navigator.keyboard;
     if (!kb || !kb.lock) return;
