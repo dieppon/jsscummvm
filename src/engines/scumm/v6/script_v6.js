@@ -1032,18 +1032,21 @@
     startMusic: function() { s.startSound(s.pop()); },
     stopObjectScript: function() { s.stopObjectScript(s.pop()); },
 
-    // v7's camera has a y as well: only its x is followed for now
+    // v7's camera has a y as well (common/camera.js)
     panCameraTo: function() {
       var y = s._version >= 7 ? s.pop() : 0;
       s.panCameraTo(s.pop(), y);
     },
-    actorFollowCamera: function() { s.actorFollowCamera(s.pop()); },
+    actorFollowCamera: function() {
+      if (s._version >= 7) s.setCameraFollows(derefActor(s.pop(), "actorFollowCamera"), false);
+      else s.actorFollowCamera(s.pop());
+    },
     setCameraAt: function() {
       var y, x;
       if (s._version >= 7) {
-        y = s.pop(); x = s.pop();
         s._camera.follows = 0;
-        s.setCameraAtEx(x);
+        y = s.pop(); x = s.pop();
+        s.setCameraAt(x, y);
         return;
       }
       s.setCameraAtEx(s.pop());

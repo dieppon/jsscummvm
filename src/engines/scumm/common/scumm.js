@@ -334,6 +334,7 @@ var NUM_SENTENCE = 6;
       // scumm.cpp sets this at the very end of the frame; everything that
       // asks "did the camera move?" during the frame compares against it
       t._camera.last.x = t._camera.cur.x;
+      t._camera.last.y = t._camera.cur.y;
 
       if(t._version >= 7) {
         t.processInput();
@@ -366,6 +367,8 @@ var NUM_SENTENCE = 6;
       vs = t._virtscreens[0];
       t._virtualMouse.x = t._mouse.x + (vs ? vs.xstart : 0);
       t._virtualMouse.y = t._mouse.y - (vs ? vs.topline : 0);
+      // v7's rooms can be taller than the screen
+      if(t._version >= 7) t._virtualMouse.y += t._screenTop;
       if(vs && (t._virtualMouse.y < 0 || t._virtualMouse.y >= vs.h))
         t._virtualMouse.y = -1;
 

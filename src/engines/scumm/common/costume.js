@@ -1466,7 +1466,9 @@
       if(t.draw_right < rect.right)
         t.draw_right = rect.right;
 
-      if(t.height + rect.top >= 256) {
+      // base-costume.cpp: the classic costumes' limit; AKOS actors walk
+      // the full height of v7's tall rooms
+      if(!t.akosRendering && t.height + rect.top >= 256) {
         return 2;
       }
 

@@ -177,13 +177,12 @@
   /* --- the engine's side ------------------------------------------------- */
 
   s.defineVersion("7", {
-    // scumm.cpp scummLoop_updateScummVars, v7: the camera's y as well. The
-    // camera does not move up and down here yet, so it is the middle of a
-    // screen-high room; the scripts take it off room positions to place
-    // text and the verb coin on the screen.
+    // scumm.cpp scummLoop_updateScummVars, v7: the camera's y as well; the
+    // scripts take it off room positions to place text and the verb coin on
+    // the screen.
     updateScummVars: function() {
       this._baseMethods.updateScummVars.call(this);
-      this.scummVar("camera_pos_y", this._camera.cur.y || this._screenHeight / 2);
+      this.scummVar("camera_pos_y", this._camera.cur.y);
     },
 
     // string.cpp ScummEngine_v7::translateText: a line may start with its
@@ -335,8 +334,7 @@
 
       saved = {x: str.x, y: str.y};
       if (a && str.overhead) {
-        // the camera's centre: v7's camera has a y, this port's not yet
-        camY = t._camera.cur.y || t._screenHeight / 2;
+        camY = t._camera.cur.y;
         str.x = a.getPos().x + t._screenWidth / 2 - t._camera.cur.x;
         sc = trunc(a.scalex * a.talkPosX / 255);
         str.x += trunc((a.talkPosX - sc) / 2) + sc;

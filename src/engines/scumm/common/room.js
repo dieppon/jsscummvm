@@ -104,11 +104,18 @@
     // How far the camera may scroll in this room, and a neutral starting view.
     t.scummVar("camera_min_x", Math.floor(t._screenWidth / 2));
     t.scummVar("camera_max_x", t._roomWidth - Math.floor(t._screenWidth / 2));
-    t._camera.mode = "normal";
-    t._camera.cur.x = t._camera.dest.x = Math.floor(t._screenWidth / 2);
-    t._camera.cur.y = t._camera.dest.y = Math.floor(t._screenHeight / 2);
     t._camera.last.x = -1;
     t._camera.movingToActor = false;
+    if(t._version >= 7) {
+      // v7's camera also moves up and down, within the room's height
+      t.scummVar("camera_min_y", Math.floor(t._screenHeight / 2));
+      t.scummVar("camera_max_y", t._roomHeight - Math.floor(t._screenHeight / 2));
+      t.setCameraAt(Math.floor(t._screenWidth / 2), Math.floor(t._screenHeight / 2));
+    } else {
+      t._camera.mode = "normal";
+      t._camera.cur.x = t._camera.dest.x = Math.floor(t._screenWidth / 2);
+      t._camera.cur.y = t._camera.dest.y = Math.floor(t._screenHeight / 2);
+    }
 
     if(t._roomResource == 0)
       return;
@@ -133,8 +140,12 @@
     t._egoPositioned = false;
     t.runEntryScript();
 
-    // ...and again after it, unless the entry script placed him itself
-    if(a && !t._egoPositioned && t.whereIsObject(objectNr) != -1) {
+    // ...and again after it, unless the entry script placed him itself;
+    // v7 puts the camera on the actor it follows instead
+    if(t._version >= 7) {
+      if(t._camera.follows && t.getActor(t._camera.follows))
+        t.setCameraAt(t.getActor(t._camera.follows).getPos().x, t.getActor(t._camera.follows).getPos().y);
+    } else if(a && !t._egoPositioned && t.whereIsObject(objectNr) != -1) {
       pos = t.getObjectXYPos(objectNr);
       a.putActor(pos.x, pos.y, t._currentRoom);
       a.moving = 0;

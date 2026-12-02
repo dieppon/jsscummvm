@@ -55,6 +55,9 @@
     t.numZBuffer = 0;
     t.imgBufOffs = [0, 0, 0, 0, 0, 0, 0, 0];
     t.numStrips = Math.floor(engine._screenWidth / 8);
+    // gfx.cpp Gdi::init: v7 scrolls a pixel at a time, drawing one strip
+    // more than the screen holds, in a buffer 8 pixels wider
+    if(engine._version >= 7) t.numStrips += 1;
     
     t.dbAllowMaskOr = 1 << 0;
     t.dbDrawMaskOnAll = 1 << 1;
@@ -608,12 +611,19 @@
       vs = new t.VirtScreen(slot);
       t._virtscreens[slot] = vs;
     }
+    // v7's rooms may be taller than the screen: the main screen holds the
+    // whole room's height, and shows _screenTop on
+    if(t._version >= 7 && slot == 0 && t._roomHeight)
+      height = t._roomHeight;
+
     vs.number = slot;
     vs.w = width;
     vs.topline = top;
     vs.h = height;
     vs.xstart = 0;
     vs.pitch = width;
+    // with room for the extra strip of v7's smooth scrolling
+    if(t._version >= 7) vs.pitch += 8;
 
     size = vs.pitch * vs.h;
     if(scrollable) {
@@ -621,7 +631,7 @@
       // the buffer needs room beyond one screen: one byte per pixel of scroll.
       // Without this the sliding window runs off the end as soon as the camera
       // leaves the left edge of a wide room.
-      size += vs.pitch * 4;
+      size += vs.pitch * (t._version >= 7 ? 8 : 4);
     }
 
     res.createResource("buffer", slot+1, size, -1);
@@ -778,12 +788,14 @@
         ctx = ScummVM.context,
         pal = t._currentPalette, i, j, scale = ScummVM.scale, src, dst, palcolor, color;
 
+    // v7 shows the part of a tall room from _screenTop down
+    var screenTop = (t._version >= 7 && vs.number == 0) ? t._screenTop | 0 : 0;
     if(bottom <= top || top >= vs.h) return;
     if(width > vs.w - x) width = vs.w - x;
-    if(top < 0) top = 0;
-    if(bottom > t._screenHeight) bottom = t._screenHeight;
+    if(top < screenTop) top = screenTop;
+    if(bottom > screenTop + t._screenHeight) bottom = screenTop + t._screenHeight;
 
-    y = vs.topline + top;
+    y = vs.topline + top - screenTop;
     height = bottom - top;
 
     if(width <= 0 || height <= 0) return;
@@ -810,6 +822,8 @@
         }
         i++;
       }
+      // on to the next row of the buffer, which can be wider than shown
+      if(vsPitch) src.seek(vsPitch);
     }
     ctx.putImageData(dst, x, y);
   };
@@ -1148,7 +1162,12 @@
   };
 
   s.initBGBuffers = function(height) {
-    var t = this, room, ptr, i, size, itemsize;
+    var t = this, room, ptr, i, size, itemsize, vs;
+    // gfx.cpp: v7 makes the main screen as high as the room
+    if(t._version >= 7) {
+      vs = t._virtscreens[0];
+      t.initVirtScreen(0, vs.topline, t._screenWidth, height, true, true);
+    }
     room = t.getResourceAddress("room", t._roomResource);
     ptr = t.findResource(MKID_BE("RMIH"), t.findResource(MKID_BE("RMIM"), room));
     ptr.seek(8);
