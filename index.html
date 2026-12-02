@@ -1396,7 +1396,7 @@
       transition: transform .15s ease;
       height: 5.2em;
       width: calc(5.2em * var(--aspect, .17));
-      background: #3a3f5a center / 100% 100% no-repeat;
+      background: var(--spine-bg, #3a3f5a) center / 100% 100% no-repeat;
       box-shadow:
         /* rounded a little where the cardboard folds, darker away from the lamp */
         inset .03em 0 .02em #fff3, inset -.04em 0 .03em #0007,
@@ -1429,22 +1429,40 @@
     /* the room is hidden while Info is on: so are the boxes */
     html:not(.has-room) .room-shelf > button { pointer-events: none; }
 
-    /* a game with no spine picture gets a plain box with its name on it */
-    .room-shelf > .no-spine {
-      width: .85em;
+    /* Until its spine picture has come, a box is the picture's main colour
+       with the game's name down it in the colour of the title on it, and as
+       wide as the picture will make it (measured from the feed's pictures) */
+    .room-shelf > button {
       display: flex;
       align-items: center;
       justify-content: center;
-      background: linear-gradient(90deg, #23264a, #3b4180 40%, #2a2e5a);
     }
-    .room-shelf > .no-spine b {
+    .room-shelf > button > b {
       writing-mode: vertical-rl;
       font: bold .32em/1 sans-serif;
-      color: #f1d27a;
+      color: var(--spine-ink, #f1d27a);
       white-space: nowrap;
       overflow: hidden;
       max-height: 14em;
       text-overflow: ellipsis;
+    }
+    .room-shelf > .has-spine > b { visibility: hidden; }
+    .room-shelf > [data-game="atlantis"] { --spine-bg: #f6f1d8; --spine-ink: #d9601f; --aspect: .175; }
+    .room-shelf > [data-game="comi"]     { --spine-bg: #6b6c9c; --spine-ink: #f3b23a; --aspect: .1827; }
+    .room-shelf > [data-game="dig"]      { --spine-bg: #070809; --spine-ink: #4a9aa0; --aspect: .1519; }
+    .room-shelf > [data-game="ft"]       { --spine-bg: #050506; --spine-ink: #e4c776; --aspect: .1831; }
+    .room-shelf > [data-game="indy3"]    { --spine-bg: #fbfbfb; --spine-ink: #d9601f; --aspect: .1631; }
+    .room-shelf > [data-game="loom"]     { --spine-bg: #365488; --spine-ink: #fcfdfd; --aspect: .1646; }
+    .room-shelf > [data-game="maniac"]   { --spine-bg: #2c3f66; --spine-ink: #f4c048; --aspect: .165; }
+    .room-shelf > [data-game="monkey"]   { --spine-bg: #3f6e47; --spine-ink: #e05a95; --aspect: .1762; }
+    .room-shelf > [data-game="monkey2"]  { --spine-bg: #294696; --spine-ink: #f6d34a; --aspect: .1653; }
+    .room-shelf > [data-game="samnmax"]  { --spine-bg: #fdf8d9; --spine-ink: #e8861c; --aspect: .1669; }
+    .room-shelf > [data-game="tentacle"] { --spine-bg: #fac376; --spine-ink: #7b3f8f; --aspect: .19; }
+    .room-shelf > [data-game="zak"]      { --spine-bg: #388578; --spine-ink: #f5d33c; --aspect: .1062; }
+    /* a game with no spine picture gets a plain box with its name on it */
+    .room-shelf > .no-spine {
+      width: .85em;
+      background: linear-gradient(90deg, #23264a, #3b4180 40%, #2a2e5a);
     }
 
     /* a cork board in an aluminium frame, things pinned to it */
@@ -2705,7 +2723,7 @@
     and any of them may not work properly.
   </p>
 
-  <script type="text/javascript" src="src/jsscumm.js?v=34c9509a"></script>
+  <script type="text/javascript" src="src/jsscumm.js?v=de3c1c9a"></script>
   <script type="text/javascript" src="src/system.js?v=009747c0"></script>
   <script type="text/javascript" src="src/stream.js?v=e108ba4e"></script>
   <script type="text/javascript" src="src/engines/scumm/common/scumm.js?v=2bf207bf"></script>

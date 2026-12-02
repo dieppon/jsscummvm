@@ -455,12 +455,14 @@ function assert(condition) {
       // a click leaves the focus where it was (the DOS prompt, say), for the
       // box to give back when it closes
       box.addEventListener("mousedown", function(e) { e.preventDefault(); });
+      // the name shows until the spine picture has come (index.html)
+      name.textContent = game.title;
+      box.appendChild(name);
       shelf.appendChild(box);
       function plain() {
         box.classList.add("no-spine");
+        box.classList.remove("has-spine");
         box.style.backgroundImage = "";
-        name.textContent = game.title;
-        box.appendChild(name);
         queueFit();
       }
       if (typeof spine != "string" || !/^https?:\/\//i.test(spine)) { plain(); return; }
@@ -469,6 +471,7 @@ function assert(condition) {
         if (!img.naturalWidth || !img.naturalHeight) { plain(); return; }
         box.style.setProperty("--aspect", (img.naturalWidth / img.naturalHeight).toFixed(4));
         box.style.backgroundImage = "url(\"" + spine.replace(/["\\\n]/g, encodeURIComponent) + "\")";
+        box.classList.add("has-spine");
         queueFit();
       };
       img.onerror = plain;
