@@ -573,12 +573,21 @@ function assert(condition) {
     if (el.animate) anim = el.animate(frames, {duration: 1100, fill: "forwards"});
     else el.style.transform = inHand;
 
-    var leaveTimer = 0, closed = false, over = true;
+    var leaveTimer = 0, closed = false, over = true, held = false;
     var state = {
       box: box,
+      // held while the box asking to load its game is up: it stays out
+      // whatever the pointer does, until the box is answered
+      isHeld: function() { return held; },
+      hold: function() { held = true; clearTimeout(leaveTimer); },
+      release: function() {
+        held = false;
+        if (!el.matches(":hover")) state.leave();
+      },
       stay: function() { over = true; clearTimeout(leaveTimer); },
       leave: function() {
         over = false;
+        if (held) return;
         clearTimeout(leaveTimer);
         leaveTimer = setTimeout(function() { if (!over) state.close(); }, 200);
       },
@@ -606,7 +615,12 @@ function assert(condition) {
     };
     el.addEventListener("mouseenter", state.stay);
     el.addEventListener("mouseleave", state.leave);
-    el.addEventListener("click", function() { state.close(true); box.click(); });
+    el.addEventListener("click", function() {
+      state.hold();
+      box.click();
+      // not a game to load (the one in the machine): no box came up
+      if (!(shelfDialog && shelfDialog.open)) state.release();
+    });
     turnOpen = state;
   }
 
@@ -657,16 +671,21 @@ function assert(condition) {
   }
 
   if (shelfDialog) shelfDialog.addEventListener("close", function() {
-    var url;
-    if (heldGame) {
+    var url, load = shelfDialog.returnValue === "load";
+    if (heldGame && !load) {
       heldGame._menuOpen = false;
       if (heldGame.pauseSound) heldGame.pauseSound(false);
       heldGame = null;
     }
-    if (shelfDialog.returnValue !== "load") return;
+    // a box taken off the shelf to ask goes back on it first
+    if (turnOpen && turnOpen.isHeld()) {
+      afterReturn = null;
+      turnOpen.close();
+    }
+    if (!load) return;
     url = new URL(window.location.href);
     url.searchParams.set("game", shelfDialog.dataset.game);
-    window.location.assign(url.href);
+    whenShelved(function() { window.location.assign(url.href); });
   });
 
   document.addEventListener("DOMContentLoaded", function() {
