@@ -1164,6 +1164,17 @@
       font-size: 12px;
       color: #cfcbea;
     }
+    .feed-help pre {
+      margin: .5em 0 0;
+      padding: .6em .8em;
+      border: 1px solid #3a3767;
+      border-radius: 4px;
+      background: #0003;
+      overflow-x: auto;
+      -webkit-user-select: text;
+      user-select: text;
+    }
+    .feed-help a { color: #cfcbea; }
 
     /* the box asking for the feed (feed.js), in the DOS screen's colours */
     .feed-dialog {
@@ -2827,34 +2838,63 @@
     <p>JS ScummVM plays games from a webЯcade feed: a JSON file listing games,
       each with a link to a zip of its files. Give it one as <code>?feed=</code>
       in the address, or paste its address when asked; the last one is
-      remembered.</p>
+      remembered. How a feed is written is in
+      <a href="https://docs.webrcade.com/feeds/format/" target="_blank" rel="noopener">webЯcade's
+      feed format</a>.</p>
     <ul>
       <li><b>Which games.</b> Every item of type <code>scumm</code>. Feed
         items have no id, so each is told by its title or its zip's file name
         against ScummVM's names for its games &mdash; &ldquo;The Secret of
         Monkey Island&rdquo;, &ldquo;Monkey Island&rdquo;,
-        <code>Monkey-Island-CD-DOS.zip</code> &mdash; and gets a folder in
-        <code>C:\GAMES</code> named by ScummVM's id for it
-        (<code>MONKEY</code>, <code>DIG</code>, <code>ATLANTIS</code>&hellip;),
-        holding the zip's files and an <code>.EXE</code> to run it. For now
-        The Secret of Monkey Island and Monkey Island 2 run, and Indiana
-        Jones and the Fate of Atlantis is on its way.</li>
-      <li><b>The zip.</b> The game's two data files, <code>MONKEY.000</code> and
-        <code>MONKEY.001</code> (or <code>MONKEY1.000</code> and
-        <code>.001</code>), in any folder; and for the music, the CD tracks as
-        <code>track1</code> to <code>track24</code> in WebM, Ogg, MP3, FLAC
-        (<code>.flac</code> or <code>.fla</code>) or WAV. A talkie's speech is
-        <code>MONSTER.SOU</code>, or ScummVM's compressed
-        <code>.SOF</code> (FLAC), <code>.SOG</code> or <code>.SO3</code>.</li>
-      <li><b>Hosting.</b> The feed and the zip must let other sites read them
-        (CORS). Dropbox share links work; archive.org's do not.</li>
-      <li><b>Downloading.</b> Only the files the game needs are taken out of the
-        zip, when it needs them, and kept in the browser for next time. The
-        speech is the exception: it comes whole, before the game starts.</li>
+        <code>Monkey-Island-CD-DOS.zip</code>. These run: Maniac Mansion,
+        Zak McKracken, Indiana Jones and the Last Crusade, Loom (CD), The
+        Secret of Monkey Island, Monkey Island 2, Indiana Jones and the Fate
+        of Atlantis, Day of the Tentacle, Sam &amp; Max Hit the Road, Full
+        Throttle and The Dig. Others in the feed sit on the shelf in black
+        and white.</li>
+      <li><b>The zip.</b> The game's data files as they came, in any folder:
+        <code>00.LFL</code>, <code>01.LFL</code>&hellip; for the oldest games;
+        Loom's <code>000.LFL</code> and <code>DISKnn.LEC</code>; a pair such
+        as <code>MONKEY.000</code> and <code>MONKEY.001</code>; or Full
+        Throttle's and The Dig's <code>.LA0</code> and <code>.LA1</code>, with
+        their movies (<code>.SAN</code>) and The Dig's music and voices
+        (<code>.BUN</code>). CD music as <code>track1</code>,
+        <code>track2</code>&hellip; in WebM, Ogg, MP3, FLAC (<code>.flac</code>
+        or <code>.fla</code>) or WAV. A talkie's speech is
+        <code>MONSTER.SOU</code>, or ScummVM's compressed <code>.SOF</code>
+        (FLAC), <code>.SOG</code> or <code>.SO3</code>.</li>
+      <li><b>The shelf.</b> Each game stands on the shelf as its box. Its
+        cover is the item's <code>thumbnail</code>, as in webЯcade. The spine
+        is <code>spine</code>, which is not part of webЯcade's format: a
+        picture of the box's spine, upright, its top at the top. Without a
+        spine the box is plain with the game's name on it; without a
+        thumbnail it does not come off the shelf to show its cover.
+<pre><code>{
+  "title": "Full Throttle",
+  "type": "scumm",
+  "thumbnail": "https://.../cover.jpg",
+  "spine": "https://.../spine.jpg",
+  "props": { "archive": "https://.../full-throttle.zip" }
+}</code></pre></li>
+      <li><b>Hosting.</b> The feed, the zips and the pictures must let other
+        sites read them (CORS). Dropbox share links work; archive.org's do
+        not.</li>
+      <li><b>Downloading.</b> Only the files the game needs are taken out of
+        the zip, when it needs them, and kept in the browser for next time.
+        Speech, Loom's CD track and The Dig's music and voices come whole,
+        before the game starts.</li>
     </ul>
-    <p>Then at the <code>C:\&gt;</code> prompt type <kbd>cd games\monkey</kbd>
-      and <kbd>monkey</kbd>. The power button switches the monitor off and
-      on.</p>
+    <p><b>Playing.</b> Click a box on the shelf to load its game, or at the
+      <code>C:\&gt;</code> prompt type <kbd>cd games\monkey</kbd> and
+      <kbd>monkey</kbd>: each game has a folder in <code>C:\GAMES</code>
+      named by ScummVM's id for it (<code>MONKEY</code>, <code>FT</code>,
+      <code>DIG</code>&hellip;). <kbd>Esc</kbd> or <kbd>Backspace</kbd> skips
+      a scene, <kbd>.</kbd> a line, <kbd>Space</kbd> pauses, <kbd>F5</kbd>
+      saves and loads, <kbd>+</kbd> and <kbd>&minus;</kbd> set the text
+      speed, and <kbd>Alt</kbd>+<kbd>Enter</kbd> or the button by the power
+      switch goes full screen (there, hold <kbd>Esc</kbd> to leave it). On a
+      phone or tablet, keys for these show under the monitor. The power
+      button switches the monitor off and on.</p>
   </section>
 
   <p class="credit">
