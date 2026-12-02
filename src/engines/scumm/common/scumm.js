@@ -478,7 +478,10 @@ var NUM_SENTENCE = 6;
       t.initStrings();
       t.initSound();
       t.initEffects();
-      t.initScreens(16, 144);
+      // scumm.cpp resetScumm: v7 has the whole screen for the room; before
+      // it, the room sits under a line of text with the verbs below
+      if(t._version >= 7) t.initScreens(0, t._screenHeight);
+      else t.initScreens(16, 144);
       t._currentRoom = 0;
       for(i = 0; i < 256; i++)
         t._roomPalette[i] = i;
