@@ -587,6 +587,10 @@ function assert(condition) {
         else { gameKeys.value = " "; gameKeys.focus(); }
         return;
       }
+      if (el.getAttribute("data-action") == "fullscreen") {
+        ScummVM.toggleFullscreen();
+        return;
+      }
       if (key == "F5") {
         if (menuOpen) ScummVM.closeSaveMenu();
         else if (ScummVM.openSaveMenu) ScummVM.openSaveMenu();

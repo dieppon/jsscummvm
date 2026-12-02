@@ -136,8 +136,9 @@
           --screen-w: max(200px, min(calc((100vw - 16px) / 1.286), calc((100dvh - 230px) / 1.49)));
         }
       }
-      /* a tablet upright: the desktop's size, less a row or two of keys */
-      @media (hover: none) and (pointer: coarse) and (orientation: portrait) and (min-width: 600px) {
+      /* a tablet, either way up: the desktop's size, less a row or two of
+         keys under the monitor */
+      @media (hover: none) and (pointer: coarse) and (min-width: 600px) and (min-height: 501px) {
         :root.has-game {
           --screen-w: max(220px, min(640px, var(--fit-w), calc((100dvh - 390px) * 0.669)));
         }
@@ -2325,8 +2326,8 @@
     /* Keys for a touch screen, which has no Esc or F5: beige keycaps, after
        the keyboards of the day, for what the game needs. They show only
        while a game runs (jsscumm.js sends each as the key it stands for).
-       Upright they sit in rows under the monitor; held sideways, in a
-       column down the left of the screen. */
+       They sit in rows under the monitor, but on a phone held sideways, in
+       a column down the left of the screen. */
     .vkeys { display: none; }
     @media (hover: none) and (pointer: coarse) {
       html.has-game .vkeys {
@@ -2337,7 +2338,7 @@
         max-width: 100%;
       }
     }
-    @media (hover: none) and (pointer: coarse) and (orientation: landscape) {
+    @media (hover: none) and (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
       html.has-game .vkeys {
         position: fixed;
         z-index: 3;
@@ -2386,6 +2387,10 @@
         0 1px 3px #0007;
     }
     .vkey:focus-visible { outline: 2px solid #7d78ff; outline-offset: 2px; }
+    /* leaving full screen: a key only there (a tablet has no Esc) */
+    .vkey-fs { display: none; }
+    .screen-container:fullscreen .vkey-fs { display: flex; }
+    .screen-container:-webkit-full-screen .vkey-fs { display: flex; }
     .vkey[aria-pressed="true"] { background: linear-gradient(#dcd5c3, #c9c1ab); }
     /* what the Keyboard key types into: there, so a phone raises its
        keyboard, but not to be seen (16px, or iOS zooms in on it) */
@@ -2401,20 +2406,72 @@
       font-size: 16px;
       pointer-events: none;
     }
-    /* in full screen on a touch screen the keys come along: under the
-       screen when upright, down the left held sideways */
+    /* In full screen on a touch screen the keys come along, four each side
+       of the picture, the last of them to leave full screen: left and right held
+       sideways, above and below upright. On a phone the picture makes room
+       for them; on a tablet it keeps the whole screen, and they lie over
+       it, see-through until pressed. (Each rule twice: a browser drops a
+       rule with a selector it does not know.) */
     @media (hover: none) and (pointer: coarse) {
-      .screen-container:fullscreen { --screen-w: min(100cqw, (100cqh - 128px) * 4 / 3); flex-direction: column; gap: 8px; }
-      .screen-container:-webkit-full-screen { --screen-w: min(100cqw, (100cqh - 128px) * 4 / 3); flex-direction: column; gap: 8px; }
-      .screen-container:fullscreen .vkeys { width: min(100cqw - 16px, 640px); line-height: normal; }
-      .screen-container:-webkit-full-screen .vkeys { width: min(100cqw - 16px, 640px); line-height: normal; }
+      .screen-container:fullscreen .vkeys {
+        position: absolute; inset: 0; z-index: 3; transform: none;
+        display: grid; gap: 8px; padding: 8px; width: auto; max-width: none;
+        line-height: normal; pointer-events: none;
+        grid-template-columns: repeat(12, 1fr); grid-template-rows: auto 1fr auto;
+      }
+      .screen-container:-webkit-full-screen .vkeys {
+        position: absolute; inset: 0; z-index: 3; transform: none;
+        display: grid; gap: 8px; padding: 8px; width: auto; max-width: none;
+        line-height: normal; pointer-events: none;
+        grid-template-columns: repeat(12, 1fr); grid-template-rows: auto 1fr auto;
+      }
+      .screen-container:fullscreen .vkey { pointer-events: auto; }
+      .screen-container:-webkit-full-screen .vkey { pointer-events: auto; }
+      .screen-container:fullscreen .vkey:nth-of-type(-n+4) { grid-row: 1; grid-column: span 3; }
+      .screen-container:-webkit-full-screen .vkey:nth-of-type(-n+4) { grid-row: 1; grid-column: span 3; }
+      .screen-container:fullscreen .vkey:nth-of-type(n+5) { grid-row: 3; grid-column: span 3; }
+      .screen-container:-webkit-full-screen .vkey:nth-of-type(n+5) { grid-row: 3; grid-column: span 3; }
     }
-    /* sideways, a column of their own beside the screen -- not over it */
     @media (hover: none) and (pointer: coarse) and (orientation: landscape) {
-      .screen-container:fullscreen { --screen-w: min(100cqw - 108px, 100cqh * 4 / 3); flex-direction: row-reverse; }
-      .screen-container:-webkit-full-screen { --screen-w: min(100cqw - 108px, 100cqh * 4 / 3); flex-direction: row-reverse; }
-      .screen-container:fullscreen .vkeys { position: static; transform: none; width: 84px; flex: none; }
-      .screen-container:-webkit-full-screen .vkeys { position: static; transform: none; width: 84px; flex: none; }
+      .screen-container:fullscreen .vkeys {
+        grid-template-columns: 84px 1fr 84px;
+        grid-template-rows: 1fr repeat(4, auto) 1fr;
+      }
+      .screen-container:-webkit-full-screen .vkeys {
+        grid-template-columns: 84px 1fr 84px;
+        grid-template-rows: 1fr repeat(4, auto) 1fr;
+      }
+      .screen-container:fullscreen .vkey:nth-of-type(-n+4) { grid-column: 1; }
+      .screen-container:-webkit-full-screen .vkey:nth-of-type(-n+4) { grid-column: 1; }
+      .screen-container:fullscreen .vkey:nth-of-type(n+5) { grid-column: 3; }
+      .screen-container:-webkit-full-screen .vkey:nth-of-type(n+5) { grid-column: 3; }
+      .screen-container:fullscreen .vkey:nth-of-type(4n+1) { grid-row: 2; }
+      .screen-container:-webkit-full-screen .vkey:nth-of-type(4n+1) { grid-row: 2; }
+      .screen-container:fullscreen .vkey:nth-of-type(4n+2) { grid-row: 3; }
+      .screen-container:-webkit-full-screen .vkey:nth-of-type(4n+2) { grid-row: 3; }
+      .screen-container:fullscreen .vkey:nth-of-type(4n+3) { grid-row: 4; }
+      .screen-container:-webkit-full-screen .vkey:nth-of-type(4n+3) { grid-row: 4; }
+      .screen-container:fullscreen .vkey:nth-of-type(4n) { grid-row: 5; }
+      .screen-container:-webkit-full-screen .vkey:nth-of-type(4n) { grid-row: 5; }
+    }
+    /* a phone: the picture between the keys */
+    @media (hover: none) and (pointer: coarse) and (max-width: 599px),
+           (hover: none) and (pointer: coarse) and (max-height: 500px) {
+      .screen-container:fullscreen { --screen-w: min(100cqw, (100cqh - 144px) * 4 / 3); }
+      .screen-container:-webkit-full-screen { --screen-w: min(100cqw, (100cqh - 144px) * 4 / 3); }
+    }
+    @media (hover: none) and (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+      .screen-container:fullscreen { --screen-w: min(100cqw - 200px, 100cqh * 4 / 3); }
+      .screen-container:-webkit-full-screen { --screen-w: min(100cqw - 200px, 100cqh * 4 / 3); }
+    }
+    /* a tablet: the picture the whole screen, the keys over it */
+    @media (hover: none) and (pointer: coarse) and (min-width: 600px) and (min-height: 501px) {
+      .screen-container:fullscreen .vkey { opacity: .4; transition: opacity .15s; }
+      .screen-container:-webkit-full-screen .vkey { opacity: .4; transition: opacity .15s; }
+      .screen-container:fullscreen .vkey:active,
+      .screen-container:fullscreen .vkey[aria-pressed="true"] { opacity: .9; }
+      .screen-container:-webkit-full-screen .vkey:active,
+      .screen-container:-webkit-full-screen .vkey[aria-pressed="true"] { opacity: .9; }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -2659,6 +2716,7 @@
     <button type="button" class="vkey" data-key="F5" data-code="F5">Save / Load<small>F5</small></button>
     <button type="button" class="vkey" data-key="-" data-code="Minus">Text slower<small>&minus;</small></button>
     <button type="button" class="vkey" data-key="+" data-code="Equal">Text faster<small>+</small></button>
+    <button type="button" class="vkey vkey-fs" data-action="fullscreen">Full screen off<small>&#x2715;</small></button>
   </div>
 
   <details class="log">
@@ -2723,7 +2781,7 @@
     and any of them may not work properly.
   </p>
 
-  <script type="text/javascript" src="src/jsscumm.js?v=010600be"></script>
+  <script type="text/javascript" src="src/jsscumm.js?v=eae1f660"></script>
   <script type="text/javascript" src="src/system.js?v=009747c0"></script>
   <script type="text/javascript" src="src/stream.js?v=e108ba4e"></script>
   <script type="text/javascript" src="src/engines/scumm/common/scumm.js?v=2bf207bf"></script>
