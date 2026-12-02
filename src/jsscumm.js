@@ -547,15 +547,22 @@ function assert(condition) {
              ") translateZ(" + z + "px) rotateY(" + ry + "deg) rotateX(" + rx + "deg)";
     }
     // on the shelf: spine to us, its face where the spine picture is
-    var onShelf = at(x0, y0, s, -W / 2, 90, 0), inHand = at(x1, y1, 1, -D / 2, 22, 4);
+    // first drawn straight out of the shelf towards us, spine still to us,
+    // then turned round to its cover as it is brought up close
+    var onShelf = at(x0, y0, s, -W / 2, 90, 0),
+        pulledOut = at(x0, y0 + r.height * 0.06, s * 1.35, -W / 2 + W * 0.6, 90, 0),
+        inHand = at(x1, y1, 1, -D / 2, 22, 4),
+        frames = [{transform: onShelf, offset: 0, easing: "cubic-bezier(.3, 0, .2, 1)"},
+                  {transform: pulledOut, offset: .4, easing: "cubic-bezier(.4, 0, .2, 1)"},
+                  {transform: inHand, offset: 1}],
+        anim = null;
     el.style.transform = onShelf;
     // seen from straight in front of where it is held
     turnStage.style.perspectiveOrigin = x1 + "px " + y1 + "px";
     turnStage.appendChild(el);
     box.classList.add("is-taken");
-    el.getBoundingClientRect();
-    el.classList.add("is-turning");
-    el.style.transform = inHand;
+    if (el.animate) anim = el.animate(frames, {duration: 1100, fill: "forwards"});
+    else el.style.transform = inHand;
 
     var leaveTimer = 0, closed = false, over = true;
     var state = {
@@ -572,10 +579,10 @@ function assert(condition) {
         clearTimeout(leaveTimer);
         if (turnOpen === state) turnOpen = null;
         function gone() { el.remove(); box.classList.remove("is-taken"); }
-        if (now) { gone(); return; }
-        el.style.transform = onShelf;
-        el.addEventListener("transitionend", function(e) { if (e.target === el) gone(); });
-        setTimeout(gone, 900);
+        if (now || !anim) { gone(); return; }
+        // back the way it came, from wherever it has got to
+        anim.onfinish = gone;
+        anim.reverse();
       }
     };
     el.addEventListener("mouseenter", state.stay);
