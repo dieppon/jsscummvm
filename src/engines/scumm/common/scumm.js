@@ -409,6 +409,8 @@ var NUM_SENTENCE = 6;
         t._paused = !t._paused;
       } else if(key.ascii == 46 && t.scummVar("talkstop_key") != 0) {   // '.'
         t._talkDelay = 0;
+        // a voiced line stops with its subtitle
+        if(t._digiSndMode & 2) t.stopTalk();
       } else if(key.ascii == 43 || key.ascii == 45) {   // '+' and '-': text speed
         t.setTextSpeed(9 - t.scummVar("charinc") + (key.ascii == 43 ? 1 : -1));
       } else if(key.code == "Escape" && t.scummVar("cutsceneexit_key") != 0) {

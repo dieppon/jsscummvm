@@ -178,9 +178,18 @@ function assert(condition) {
   // A key for the game, as processKeyboard takes it, from the keyboard
   // (below) or from a touch screen's keys. False if the game does not take
   // it: not running, the save menu up, or not a key it uses.
+  // Rooms where the game takes typed text, Backspace included: Monkey
+  // Island 2's copy protection (ScummVM's virtual keyboard rooms)
+  var TYPING_ROOMS = {monkey2: 108};
   ScummVM.pressKey = function(key, code, ctrl) {
     var eng = ScummVM.engine, ascii;
     if (!eng || !eng._timer || eng._menuOpen) return false;
+    // Backspace skips a scene as Esc does: in full screen a browser may
+    // keep Esc for itself
+    if (key == "Backspace" && TYPING_ROOMS[eng._game] !== eng._currentRoom) {
+      key = "Escape";
+      code = "Escape";
+    }
     if (key.length == 1) ascii = key.charCodeAt(0) & 0xFF;
     else ascii = {Enter: 13, Tab: 9, Escape: 27, Backspace: 8}[key] || 0;
     if (!ascii && !/^F[1-9]$/.test(code)) return false;
@@ -611,8 +620,20 @@ function assert(condition) {
     else p = (fsTarget.requestFullscreen || fsTarget.webkitRequestFullscreen).call(fsTarget);
     if (p && p.catch) p.catch(function() {});
   };
+  // In full screen, Esc goes to the game (skip the scene) where the browser
+  // lets a page have it (Chrome, Edge): holding it down leaves full screen.
+  // Elsewhere Esc leaves full screen, and Backspace skips (pressKey).
+  function lockEscape(on) {
+    var kb = navigator.keyboard;
+    if (!kb || !kb.lock) return;
+    try {
+      if (on) { var p = kb.lock(["Escape"]); if (p && p.catch) p.catch(function() {}); }
+      else kb.unlock();
+    } catch (e) { /* not allowed here */ }
+  }
   function fullscreenChanged() {
     var on = fullscreenElement() === fsTarget;
+    lockEscape(on);
     root.classList.toggle("is-fullscreen", on);
     if (fsButton) fsButton.setAttribute("aria-pressed", on ? "true" : "false");
     if (vkeys) {
