@@ -202,6 +202,8 @@ var NUM_SENTENCE = 6;
         var tick = function() {
           var delta = t.scummVar("timer_next"), target;
           if(!(delta >= 1)) delta = 1;
+          // Monkey Island 2's code wheel goes by unseen, as fast as it runs
+          if(t.inCopyProtection()) t._lastWaitTime = _system.getMillis() - delta * 1000 / 60;
           target = t._lastWaitTime + delta * 1000 / 60;
           t._timer = window.setTimeout(function() {
             var now = _system.getMillis();
@@ -357,19 +359,32 @@ var NUM_SENTENCE = 6;
     },
     // Monkey Island 2's copy protection (room 108, the code wheel's
     // "Recipe for worms"): any answer passes, as readVar gives the right one
-    // for the one typed (script.js, ScummVM's own way past it), so it is
-    // answered here for the player, 19 and 84, then Enter, a key
-    // at a time and never the same key twice in a row (the screen drops a
-    // repeat), again if a key went astray. Var 490 holds the answer once
-    // it has gone in; the difficulty choice after it is the player's.
+    // for the one typed (script.js, ScummVM's own way past it), so the
+    // player never sees it: while it is up (var 490 holds the answer once
+    // it has gone in) the game runs flat out and is not shown, a key goes
+    // to the screen's first part (script 132) that waits for one, and once
+    // the recipe takes keys (its input script, 131) 19 and 84 and Enter go
+    // in, a key every few frames and never the same twice running (it drops
+    // a repeat), again if one went astray. The difficulty choice after it
+    // is the player's.
+    inCopyProtection: function() {
+      return this._game == "monkey2" && this._currentRoom == 108 && !this._scummVars[490];
+    },
     answerCopyProtection: function() {
-      var t = this, cp = t._copyAnswer, now = Date.now(), key;
-      if (t._game != "monkey2" || t._currentRoom != 108 || t._scummVars[490]) { t._copyAnswer = null; return; }
-      if (!cp) cp = t._copyAnswer = {at: now + 3000, i: 0};
-      if (now < cp.at || t._keyQueue.length) return;
+      var t = this, cp = t._copyAnswer, key;
+      if (!t.inCopyProtection()) { t._copyAnswer = null; return; }
+      if (!cp) cp = t._copyAnswer = {wait: 0, i: 0};
+      if (t._keyQueue.length || cp.wait-- > 0) return;
+      // before the recipe, the screen waits for a key (its script 132)
+      if (t.scummVar("verb_script") == 132) {
+        t._keyQueue.push({code: "Digit1", ascii: 49});
+        cp.wait = 30;
+        return;
+      }
+      if (t.scummVar("verb_script") != 131) return;
       key = ["1", "9", "8", "4", "Enter", "", "Backspace", "Backspace", "Backspace", "Backspace"][cp.i];
       cp.i = (cp.i + 1) % 10;
-      cp.at = now + (key ? 350 : 2000);
+      cp.wait = key ? 4 : 30;
       if (key == "Enter") t._keyQueue.push({code: "Enter", ascii: 13});
       else if (key == "Backspace") t._keyQueue.push({code: "Backspace", ascii: 8});
       else if (key) t._keyQueue.push({code: "Digit" + key, ascii: key.charCodeAt(0)});

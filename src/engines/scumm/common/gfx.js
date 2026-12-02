@@ -739,6 +739,8 @@
   };
 
   s.drawDirtyScreenParts = function() {
+    // Monkey Island 2's code wheel is answered unseen (scumm.js)
+    if(this.inCopyProtection && this.inCopyProtection()) return;
     var t = this, vs,
         ctx = ScummVM.context, width = ScummVM.width, height = ScummVM.height, scale = ScummVM.scale;
 
