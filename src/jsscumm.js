@@ -15,39 +15,24 @@ var ScummVM = {
   debugLevel: 3
 };
 
-// The log reads like a DOS screen: each line goes at the bottom. Opened,
-// it shows its first line; scrolled down to the bottom, it follows each
-// new line down, until scrolled up again to read something.
-var logScreen = null, logFollow = true, logScroll = false;
-function logToBottom() {
-  logScroll = false;
-  if (logFollow) logScreen.scrollTop = logScreen.scrollHeight;
-}
+// The newest line goes at the top of the log, and opening the log shows
+// the top, so the latest is the first thing read.
+var logScreen = null;
 function log(message) {
   // window.console.log(message);
   var el = document.getElementById("console");
   if (!el) return;
   if (!logScreen) {
     logScreen = el.parentNode;
-    logScreen.addEventListener("scroll", function() {
-      logFollow = logScreen.scrollTop + logScreen.clientHeight >= logScreen.scrollHeight - 8;
-    });
     var details = logScreen.parentNode;
     details.addEventListener("toggle", function() {
-      if (!details.open) return;
-      logScreen.scrollTop = 0;
-      logFollow = logScreen.scrollHeight <= logScreen.clientHeight;
+      if (details.open) logScreen.scrollTop = 0;
     });
   }
-  el.insertAdjacentHTML("beforeend", message + "<br />");
+  el.insertAdjacentHTML("afterbegin", message + "<br />");
   // keep the newest few hundred lines; it used to grow for the whole game
   if (el.childNodes.length > 1000)
-    while (el.childNodes.length > 600) el.removeChild(el.firstChild);
-  // once a frame however many lines came, and not while it is closed
-  if (!logScroll && logScreen.parentNode.open) {
-    logScroll = true;
-    window.requestAnimationFrame(logToBottom);
-  }
+    while (el.childNodes.length > 600) el.removeChild(el.lastChild);
 }
 
 function debug(level, message) {
