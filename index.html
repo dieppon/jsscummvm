@@ -24,6 +24,7 @@
     }(document.documentElement));
   </script>
   <link rel="icon" href="favicon.ico" sizes="16x16 24x24 32x32 48x48 64x64 128x128">
+  <link rel="icon" href="icons/logo.svg" type="image/svg+xml">
   <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
   <!-- As an app on a phone's home screen or a computer's dock: the manifest
        has no start_url, so the app opens at the address it was added from,
@@ -250,6 +251,13 @@
       letter-spacing: .16em;
       text-transform: uppercase;
       color: #e8e4ff;
+      line-height: 0;
+    }
+    /* the title is the logo: about as tall as its words were */
+    .masthead .logo {
+      width: auto;
+      height: clamp(34px, 4.6vw, 46px);
+      filter: drop-shadow(0 1px 3px #0009);
     }
     /* MS-DOS while the prompt has the screen, the game's name once it runs
        (dos-shell.js); with ?game= the game runs from the start, so the head
@@ -2656,7 +2664,7 @@
   </dialog>
 
   <header class="masthead">
-    <h1>JS ScummVM</h1>
+    <h1><img class="logo" src="icons/logo.svg" alt="JSScummVM" width="840" height="944"></h1>
     <p><span class="sub-dos">MS-DOS</span><span class="sub-game" id="sub-game"></span></p>
   </header>
 
@@ -2910,7 +2918,12 @@
     <a href="https://codepen.io/alvaromontoro/pen/wvxoarW" target="_blank" rel="noopener">Alvaro
     Montoro's coffee mug</a>. Terminal set in
     <a href="http://laemeur.sdf.org/fonts/" target="_blank" rel="noopener">Less Perfect
-    DOS VGA</a> by laemeur, after Zeh Fernando's Perfect DOS VGA 437.
+    DOS VGA</a> by laemeur, after Zeh Fernando's Perfect DOS VGA 437. The
+    logo puts ScummVM's
+    <a href="https://commons.wikimedia.org/wiki/File:Scummvm_icon.svg" target="_blank" rel="noopener">S
+    icon</a> together with the unofficial
+    <a href="https://commons.wikimedia.org/wiki/File:JavaScript-logo.png" target="_blank" rel="noopener">JavaScript
+    logo</a>.
   </p>
   <p class="credit">
     A JavaScript port of the SCUMM engine of

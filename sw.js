@@ -12,7 +12,7 @@
 var CACHE = "jsscummvm-shell-1";
 var SCOPE = self.registration.scope;
 var SHELL = ["./", "manifest.webmanifest", "favicon.ico", "fonts/LessPerfectDOSVGA.ttf",
-             "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
+             "icons/logo.svg", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 
 self.addEventListener("install", function(e) {
   e.waitUntil(caches.open(CACHE).then(function(cache) {
