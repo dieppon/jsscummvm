@@ -836,4 +836,14 @@ function assert(condition) {
     }
   });
 
+  // --- as an app --------------------------------------------------------------
+  // sw.js keeps the page's own files, so it installs as an app (with
+  // manifest.webmanifest) and opens without a connection. Only where a
+  // browser allows one: over https, or on this computer.
+  if ("serviceWorker" in navigator && window.isSecureContext) {
+    window.addEventListener("load", function() {
+      navigator.serviceWorker.register("sw.js").catch(function() { /* not here */ });
+    });
+  }
+
 }());
