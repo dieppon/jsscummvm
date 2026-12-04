@@ -16,8 +16,8 @@ var ScummVM = {
 };
 
 // The log reads like a DOS screen: each line goes at the bottom, above the
-// prompt, and the screen follows it down -- unless it has been scrolled up
-// to read something, when it stays put until scrolled back to the bottom.
+// cursor. Opened, it shows its first line; scrolled down to the bottom, it
+// follows each new line down, until scrolled up again to read something.
 var logScreen = null, logFollow = true, logScroll = false;
 function logToBottom() {
   logScroll = false;
@@ -34,7 +34,9 @@ function log(message) {
     });
     var details = logScreen.parentNode;
     details.addEventListener("toggle", function() {
-      if (details.open) { logFollow = true; logToBottom(); }
+      if (!details.open) return;
+      logScreen.scrollTop = 0;
+      logFollow = logScreen.scrollHeight <= logScreen.clientHeight;
     });
   }
   el.insertAdjacentHTML("beforeend", message + "<br />");

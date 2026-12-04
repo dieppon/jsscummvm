@@ -1256,7 +1256,8 @@
     .log > summary:hover,
     .log > summary:focus-visible { background: #fff; outline: none; }
     .log-screen {
-      max-height: 240px;
+      /* fourteen whole lines, none cut in half at the top */
+      max-height: calc(14 * 16px + 10px);
       overflow-y: auto;
       padding: 4px 8px 6px;
       text-shadow: 0 0 3px rgba(170,170,170,.45);
@@ -1269,35 +1270,56 @@
     .hint { margin: 0; font-size: 13px; color: #1e0c00; text-align: center; }
 
     /* how the feed works, in info mode */
-    .feed-help { width: min(640px, 92vw); text-align: left; }
-    .feed-help h2 {
-      margin: 0 0 .5em;
-      font-size: 12px;
-      font-weight: 600;
-      letter-spacing: .1em;
-      text-transform: uppercase;
-      text-align: center;
+    /* dressed as scummvm.org's boxes: a pale yellow panel holding white
+       boxes with round corners, each under a yellow tab with its title */
+    .feed-help {
+      width: min(680px, 92vw);
+      padding: 8px;
+      border-radius: 8px;
+      background: #fbf1ce;
+      box-shadow: 0 6px 24px #0004;
+      color: #000;
+      font: 14px/1.5 verdana, tahoma, arial, helvetica, sans-serif;
+      text-align: left;
     }
-    .feed-help p { margin: 0 0 .7em; }
-    .feed-help ul { margin: 0 0 .7em; padding-left: 18px; }
-    .feed-help li { margin-bottom: .45em; }
-    .feed-help b { color: #000; font-weight: 600; }
+    .round-box + .round-box { margin-top: 8px; }
+    .round-box-head {
+      margin: 0;
+      padding: 3px 18px 2px;
+      border: 1px solid #e4ba9b;
+      border-bottom: 0;
+      border-radius: 8px 8px 0 0;
+      background: #f6e08a;
+      color: #821d06;
+      font: bold 18px/1.4 "Trebuchet MS", verdana, tahoma, sans-serif;
+    }
+    .round-box-body {
+      padding: 10px 16px 4px;
+      border: 1px solid #e4ba9b;
+      border-radius: 0 0 8px 8px;
+      background: #fff;
+      overflow: hidden;
+    }
+    .feed-help p { margin: 0 0 .8em; }
+    .feed-help ul { margin: 0 0 .8em; padding-left: 18px; }
+    .feed-help li { margin-bottom: .5em; }
+    .feed-help b { font-weight: bold; }
     .feed-help code {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 12px;
-      color: #000;
     }
     .feed-help pre {
       margin: .5em 0 0;
       padding: .6em .8em;
-      border: 1px solid #0000004d;
+      border: 1px solid #e4ba9b;
       border-radius: 4px;
-      background: #0000001a;
+      background: #fbf1ce;
       overflow-x: auto;
       -webkit-user-select: text;
       user-select: text;
     }
-    .feed-help a { color: #000; }
+    .feed-help a { color: #821d06; }
+    .hint.feed-help kbd { border-color: #e4ba9b; background: #fbf1ce; color: #000; }
 
     /* the box asking for the feed (feed.js), in the DOS screen's colours */
     .feed-dialog {
@@ -3063,11 +3085,13 @@
 
   <details class="log">
     <summary>Engine log</summary>
-    <div class="log-screen"><div id="console"></div><span class="log-prompt">C:\&gt;<span class="dos-cursor"></span></span></div>
+    <div class="log-screen"><div id="console"></div><span class="log-prompt"><span class="dos-cursor"></span></span></div>
   </details>
 
-  <section class="hint feed-help" aria-labelledby="feed-help-title">
-    <h2 id="feed-help-title">Where the games come from</h2>
+  <div class="hint feed-help">
+  <section class="round-box" aria-labelledby="feed-help-title">
+    <h2 class="round-box-head" id="feed-help-title">Where the games come from</h2>
+    <div class="round-box-body">
     <p>JS ScummVM plays games from a webЯcade feed: a JSON file listing games,
       each with a link to a zip of its files. Give it one as <code>?feed=</code>
       in the address, or paste its address when asked; the last one is
@@ -3117,7 +3141,12 @@
         Speech, Loom's CD track and The Dig's music and voices come whole,
         before the game starts.</li>
     </ul>
-    <p><b>Playing.</b> Click a box on the shelf to load its game, or at the
+    </div>
+  </section>
+  <section class="round-box" aria-labelledby="playing-title">
+    <h2 class="round-box-head" id="playing-title">Playing</h2>
+    <div class="round-box-body">
+    <p>Click a box on the shelf to load its game, or at the
       <code>C:\&gt;</code> prompt type <kbd>cd games\monkey</kbd> and
       <kbd>monkey</kbd>: each game has a folder in <code>C:\GAMES</code>
       named by ScummVM's id for it (<code>MONKEY</code>, <code>FT</code>,
@@ -3128,7 +3157,9 @@
       switch goes full screen (there, hold <kbd>Esc</kbd> to leave it). On a
       phone or tablet, keys for these show under the monitor. The power
       button switches the monitor off and on.</p>
+    </div>
   </section>
+  </div>
 
   <p class="credit">
     CRT case adapted from
@@ -3159,7 +3190,7 @@
     and any of them may not work properly.
   </p>
 
-  <script type="text/javascript" src="src/jsscumm.js?v=79b62403"></script>
+  <script type="text/javascript" src="src/jsscumm.js?v=59edc34f"></script>
   <script type="text/javascript" src="src/system.js?v=009747c0"></script>
   <script type="text/javascript" src="src/stream.js?v=e108ba4e"></script>
   <script type="text/javascript" src="src/engines/scumm/common/scumm.js?v=473ab0e0"></script>
