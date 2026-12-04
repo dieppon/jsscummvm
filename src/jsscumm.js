@@ -15,9 +15,9 @@ var ScummVM = {
   debugLevel: 3
 };
 
-// The log reads like a DOS screen: each line goes at the bottom, above the
-// cursor. Opened, it shows its first line; scrolled down to the bottom, it
-// follows each new line down, until scrolled up again to read something.
+// The log reads like a DOS screen: each line goes at the bottom. Opened,
+// it shows its first line; scrolled down to the bottom, it follows each
+// new line down, until scrolled up again to read something.
 var logScreen = null, logFollow = true, logScroll = false;
 function logToBottom() {
   logScroll = false;
