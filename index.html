@@ -2515,6 +2515,107 @@
       }
     }
 
+    /* The games as a carousel of their boxes, for when the shelf cannot be
+       seen: the window too narrow for it (a phone), or Info on. The switch
+       for it stands opposite Info. (jsscumm.js) */
+    .games-switch { right: auto; left: 16px; }
+    @media (hover: none) and (pointer: coarse) and (max-width: 599px),
+           (hover: none) and (pointer: coarse) and (max-height: 500px) {
+      .games-switch { left: 12px; }
+    }
+    html:not(.shelf-away) .games-switch { display: none; }
+    .carousel {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      max-width: none;
+      max-height: none;
+      margin: 0;
+      padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+               max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+      border: 0;
+      background: radial-gradient(ellipse 80% 60% at 50% 42%, #4a2418, #1b0b09 70%, #0d0504);
+      color: #f6e9d8;
+      font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    .carousel[open] { display: flex; flex-direction: column; align-items: center; }
+    .carousel::backdrop { background: #000; }
+    .carousel-title {
+      margin: 4px 0 0;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: .2em;
+      text-transform: uppercase;
+      color: #d9c3a6;
+    }
+    .carousel-stage {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+      perspective: 1100px;
+      touch-action: pan-y;
+      cursor: grab;
+    }
+    .carousel.is-dragging .carousel-stage { cursor: grabbing; }
+    .carousel-track { position: absolute; inset: 0; transform-style: preserve-3d; }
+    .carousel .box3d {
+      left: 50%;
+      top: 50%;
+      cursor: pointer;
+      transition: transform .5s cubic-bezier(.2, .75, .25, 1), opacity .5s ease;
+    }
+    .carousel.is-dragging .box3d { transition: none; }
+    /* the box in front a little brighter than the rest */
+    .carousel .box3d:not(.is-front) > i::after { background-color: #0003; }
+    /* a box with no cover: its name on the front */
+    .carousel .box3d-front > b {
+      position: absolute;
+      inset: 12%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      font: bold 1.1em/1.2 sans-serif;
+      color: var(--spine-ink, #f1d27a);
+    }
+    .carousel .has-cover .box3d-front > b { display: none; }
+    .carousel-name {
+      min-height: 2.8em;
+      margin: 8px 16px 10px;
+      font-weight: 600;
+      text-align: center;
+    }
+    .carousel-name small { display: block; font-weight: 400; color: #d9c3a6; }
+    .carousel-nav { display: flex; align-items: center; gap: 14px; }
+    .carousel-button {
+      min-width: 44px;
+      height: 44px;
+      padding: 0 18px;
+      border: 1px solid #ffd59a55;
+      border-radius: 999px;
+      background: #24140bcc;
+      color: #f6e9d8;
+      font: 600 15px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      letter-spacing: .04em;
+      cursor: pointer;
+    }
+    .carousel-prev, .carousel-next, .carousel-close { padding: 0; font-size: 24px; }
+    .carousel-button:hover { border-color: #ffd59aaa; color: #fff; }
+    .carousel-button:focus-visible { outline: 2px solid #ffd59a; outline-offset: 2px; }
+    .carousel-button:disabled { opacity: .4; cursor: default; }
+    .carousel-close {
+      position: absolute;
+      top: max(10px, env(safe-area-inset-top));
+      right: max(10px, env(safe-area-inset-right));
+      z-index: 1;
+      font-size: 16px;
+    }
+
     /* Keys for a touch screen, which has no Esc or F5: beige keycaps, after
        the keyboards of the day, for what the game needs. They show only
        while a game runs (jsscumm.js sends each as the key it stands for).
@@ -2688,6 +2789,27 @@
     </svg>
     <span>Info</span>
   </button>
+  <!-- the games, when the shelf is not to be seen (jsscumm.js) -->
+  <button type="button" class="page-switch games-switch" id="games-switch" aria-haspopup="dialog"
+          aria-label="Games" title="Choose a game" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="3.5" y="5" width="4.5" height="14.5" rx=".6"/>
+      <rect x="9.5" y="5" width="4.5" height="14.5" rx=".6"/>
+      <path d="M15.6 6.6l4.3-1.2 3.3 13.3-4.3 1.2z"/>
+    </svg>
+    <span>Games</span>
+  </button>
+  <dialog class="carousel" id="carousel" aria-labelledby="carousel-title">
+    <h2 class="carousel-title" id="carousel-title">Games</h2>
+    <button type="button" class="carousel-button carousel-close" aria-label="Close">&#x2715;</button>
+    <div class="carousel-stage"><div class="carousel-track"></div></div>
+    <p class="carousel-name" aria-live="polite"></p>
+    <div class="carousel-nav">
+      <button type="button" class="carousel-button carousel-prev" aria-label="Previous game">&#x2039;</button>
+      <button type="button" class="carousel-button carousel-load">Load</button>
+      <button type="button" class="carousel-button carousel-next" aria-label="Next game">&#x203A;</button>
+    </div>
+  </dialog>
 
   <div class="rotate-notice">
     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -3003,7 +3125,7 @@
     and any of them may not work properly.
   </p>
 
-  <script type="text/javascript" src="src/jsscumm.js?v=ba9eb8dd"></script>
+  <script type="text/javascript" src="src/jsscumm.js?v=72e6fc0e"></script>
   <script type="text/javascript" src="src/system.js?v=009747c0"></script>
   <script type="text/javascript" src="src/stream.js?v=e108ba4e"></script>
   <script type="text/javascript" src="src/engines/scumm/common/scumm.js?v=473ab0e0"></script>

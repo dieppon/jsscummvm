@@ -313,7 +313,7 @@ function assert(condition) {
   function fitRoom() {
     var width = root.clientWidth;
     fitQueued = false;
-    if (!root.classList.contains("has-room")) return;
+    if (!root.classList.contains("has-room")) { shelfAway(); return; }
     arrangeShelves();
     centreShelf();
     roomThings.forEach(function(el) {
@@ -328,6 +328,17 @@ function assert(condition) {
       });
       el.classList.toggle("is-out", left < 0 || right > width);
     });
+    shelfAway();
+  }
+
+  // The shelf cannot be seen -- Info is on, or it would be cut by the
+  // window's edge -- and the Games switch shows instead (the carousel)
+  function shelfAway() {
+    var away = !root.classList.contains("has-room");
+    document.querySelectorAll(".room-shelf").forEach(function(shelf) {
+      if (shelf.classList.contains("is-out") && shelf.getBoundingClientRect().width) away = true;
+    });
+    root.classList.toggle("shelf-away", away);
   }
 
   // More than this many pixels of boxes, and they go on two shelves
@@ -485,6 +496,9 @@ function assert(condition) {
     });
     markCurrentGame();
     queueFit();
+    carouselGames = games;
+    carouselBuilt = false;
+    if (gamesSwitch) gamesSwitch.hidden = !games.length;
   }
 
   // --- a box taken off the shelf ------------------------------------------
@@ -696,6 +710,201 @@ function assert(condition) {
   document.addEventListener("DOMContentLoaded", function() {
     if (ScummVM.feedLoaded) ScummVM.feedLoaded.then(stockShelf);
   });
+
+  // --- the games as a carousel ----------------------------------------------
+  // Where the shelf cannot be seen, the Games switch brings the boxes out in
+  // a row instead, as boxes taken off it are (turn): the one in front shows
+  // its cover, the others turned to it either side, further back the
+  // further along they are. Swiped, scrolled, or with the arrow keys and
+  // buttons, the row moves along; a box at the side tapped comes to the
+  // front, and the one in front tapped (or Load) asks to load its game, as
+  // the shelf does. The game, and its sound, wait while it is open.
+  var carousel = document.getElementById("carousel"), gamesSwitch = document.getElementById("games-switch"),
+      carouselGames = [], carouselBoxes = [], carouselBuilt = false, carouselAt = 0, carouselHeld = null;
+
+  function buildCarousel() {
+    var track = carousel.querySelector(".carousel-track");
+    track.textContent = "";
+    carouselBoxes = carouselGames.map(function(game, i) {
+      var shelfBox = document.querySelector('.room-shelf > [data-game="' + String(game.id).replace(/["\\]/g, "\\$&") + '"]'),
+          cs = shelfBox ? getComputedStyle(shelfBox) : null,
+          spine = shelfBox && shelfBox.classList.contains("has-spine") ? shelfBox.style.backgroundImage : "",
+          cover = game.item && game.item.thumbnail,
+          el = document.createElement("div"),
+          b = {el: el, game: game, coverAspect: 0.8, spineAspect: (cs && parseFloat(cs.getPropertyValue("--aspect"))) || 0.17};
+      el.className = "box3d" + (game.supported ? "" : " unsupported");
+      el.dataset.index = i;
+      el.style.setProperty("--spine-bg", (cs && cs.getPropertyValue("--spine-bg").trim()) || "#3a3f5a");
+      if (cs && cs.getPropertyValue("--spine-ink").trim()) el.style.setProperty("--spine-ink", cs.getPropertyValue("--spine-ink").trim());
+      ["front", "back", "spine", "side", "top", "bottom"].forEach(function(f) {
+        var face = document.createElement("i"), name;
+        face.className = "box3d-" + f;
+        if ((f == "spine" || f == "side") && spine) face.style.backgroundImage = spine;
+        if (f == "front") {
+          name = document.createElement("b");
+          name.textContent = game.title;
+          face.appendChild(name);
+          b.front = face;
+        }
+        el.appendChild(face);
+      });
+      if (typeof cover == "string" && /^https?:\/\//i.test(cover)) {
+        var img = new Image();
+        img.onload = function() {
+          if (!img.naturalWidth || !img.naturalHeight) return;
+          b.coverAspect = img.naturalWidth / img.naturalHeight;
+          b.front.style.backgroundImage = cssUrl(cover);
+          el.classList.add("has-cover");
+          layoutCarousel();
+        };
+        img.src = cover;
+      }
+      track.appendChild(el);
+      return b;
+    });
+    carouselBuilt = true;
+  }
+
+  // Each box where it stands for the row's place (a fraction while it is
+  // dragged): t boxes from the front, turned to it, and pushed back
+  function layoutCarousel() {
+    if (!carousel || !carousel.open) return;
+    var stage = carousel.querySelector(".carousel-stage"), sw = stage.clientWidth, sh = stage.clientHeight,
+        H = Math.max(120, Math.min(sh * 0.8, 460, sw * 0.7 / 0.8)), unit = H * 0.8,
+        front = Math.round(carouselAt), game = carouselGames[front], name, note = "";
+    carouselBoxes.forEach(function(b, i) {
+      var W = H * b.coverAspect, D = H * b.spineAspect, t = i - carouselAt, a = Math.abs(t),
+          sg = t < 0 ? -1 : 1, near = Math.min(a, 1), far = Math.max(a - 1, 0),
+          x = sg * (near * unit * 1.08 + far * unit * 0.56),
+          z = -(near * unit * 0.5 + far * unit * 0.28) - D / 2,
+          ry = -sg * near * 40, el = b.el;
+      el.style.width = W + "px";
+      el.style.height = H + "px";
+      el.style.setProperty("--d", D + "px");
+      el.style.setProperty("--w-half", W / 2 + "px");
+      el.style.setProperty("--h-half", H / 2 + "px");
+      el.style.transform = "translate3d(" + (x - W / 2) + "px," + (-H / 2) + "px," + z + "px) rotateY(" + ry + "deg)";
+      el.style.opacity = a > 4.6 ? "0" : "1";
+      el.style.pointerEvents = a > 4.6 ? "none" : "";
+      el.classList.toggle("is-front", i === front);
+    });
+    if (!game) return;
+    name = carousel.querySelector(".carousel-name");
+    name.textContent = game.title;
+    if (game.id === ScummVM.currentGame) note = "Playing now";
+    else if (!game.supported) note = "Does not run here yet";
+    if (note) {
+      var small = document.createElement("small");
+      small.textContent = note;
+      name.appendChild(small);
+    }
+    carousel.querySelector(".carousel-load").disabled = game.id === ScummVM.currentGame;
+    carousel.querySelector(".carousel-prev").disabled = front <= 0;
+    carousel.querySelector(".carousel-next").disabled = front >= carouselGames.length - 1;
+  }
+
+  function carouselGoTo(i) {
+    carouselAt = Math.max(0, Math.min(carouselGames.length - 1, i));
+    layoutCarousel();
+  }
+  function carouselLoad() {
+    var game = carouselGames[Math.round(carouselAt)];
+    if (game) askToLoad(game);
+  }
+
+  function openCarousel() {
+    var e = ScummVM.engine, i;
+    if (!carousel || carousel.open || !carouselGames.length) return;
+    if (!carouselBuilt) buildCarousel();
+    i = carouselGames.findIndex(function(g) { return g.id === ScummVM.currentGame; });
+    carouselAt = i >= 0 ? i : Math.round(carouselAt);
+    if (e && !e._menuOpen) {
+      carouselHeld = e;
+      e._menuOpen = true;
+      if (e.pauseSound) e.pauseSound(true);
+    }
+    carousel.classList.add("is-dragging");
+    carousel.showModal();
+    layoutCarousel();
+    // placed at once, then moving as it is moved
+    window.requestAnimationFrame(function() { carousel.classList.remove("is-dragging"); });
+    carousel.querySelector(".carousel-load").focus();
+  }
+
+  if (carousel && gamesSwitch) {
+    gamesSwitch.addEventListener("click", function(e) {
+      if (e.detail) gamesSwitch.blur();
+      openCarousel();
+    });
+    carousel.addEventListener("close", function() {
+      if (carouselHeld) {
+        carouselHeld._menuOpen = false;
+        if (carouselHeld.pauseSound) carouselHeld.pauseSound(false);
+        carouselHeld = null;
+      }
+    });
+    carousel.querySelector(".carousel-close").addEventListener("click", function() { carousel.close(); });
+    carousel.querySelector(".carousel-prev").addEventListener("click", function() { carouselGoTo(Math.round(carouselAt) - 1); });
+    carousel.querySelector(".carousel-next").addEventListener("click", function() { carouselGoTo(Math.round(carouselAt) + 1); });
+    carousel.querySelector(".carousel-load").addEventListener("click", carouselLoad);
+    carousel.addEventListener("keydown", function(e) {
+      if (e.key == "ArrowLeft" || e.key == "ArrowRight") {
+        e.preventDefault();
+        carouselGoTo(Math.round(carouselAt) + (e.key == "ArrowLeft" ? -1 : 1));
+      } else if (e.key == "Home" || e.key == "End") {
+        e.preventDefault();
+        carouselGoTo(e.key == "Home" ? 0 : carouselGames.length - 1);
+      }
+    });
+
+    // dragged along: the row follows the finger, and settles on the
+    // nearest box when let go; a tap (no drag) on a box picks it
+    var stage = carousel.querySelector(".carousel-stage"), drag = null;
+    stage.addEventListener("pointerdown", function(e) {
+      if (e.button !== 0 || drag) return;
+      drag = {id: e.pointerId, x: e.clientX, at: carouselAt, moved: false,
+              box: e.target.closest && e.target.closest(".box3d")};
+      try { stage.setPointerCapture(e.pointerId); } catch (err) { /* fine */ }
+    });
+    stage.addEventListener("pointermove", function(e) {
+      var dx, step;
+      if (!drag || e.pointerId !== drag.id) return;
+      dx = e.clientX - drag.x;
+      if (!drag.moved && Math.abs(dx) < 8) return;
+      drag.moved = true;
+      carousel.classList.add("is-dragging");
+      step = Math.max(60, stage.clientHeight * 0.3);
+      carouselAt = Math.max(-0.4, Math.min(carouselGames.length - 0.6, drag.at - dx / step));
+      layoutCarousel();
+    });
+    function endDrag(e) {
+      var d = drag, i;
+      if (!d || e.pointerId !== d.id) return;
+      drag = null;
+      carousel.classList.remove("is-dragging");
+      if (d.moved) { carouselGoTo(Math.round(carouselAt)); return; }
+      if (e.type != "pointerup" || !d.box) return;
+      i = +d.box.dataset.index;
+      if (i === Math.round(carouselAt)) carouselLoad();
+      else carouselGoTo(i);
+    }
+    stage.addEventListener("pointerup", endDrag);
+    stage.addEventListener("pointercancel", endDrag);
+    // a trackpad's sideways swipe, or a mouse wheel: a box at a time
+    var wheelSum = 0, wheelTimer = 0;
+    stage.addEventListener("wheel", function(e) {
+      var d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      e.preventDefault();
+      wheelSum += d;
+      clearTimeout(wheelTimer);
+      wheelTimer = setTimeout(function() { wheelSum = 0; }, 200);
+      if (Math.abs(wheelSum) >= 60) {
+        carouselGoTo(Math.round(carouselAt) + (wheelSum > 0 ? 1 : -1));
+        wheelSum = 0;
+      }
+    }, {passive: false});
+    window.addEventListener("resize", layoutCarousel);
+  }
 
   // --- keys on a touch screen ---------------------------------------------
   // Phones and tablets have no Esc or F5, so buttons stand in for the keys
