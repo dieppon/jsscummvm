@@ -780,10 +780,12 @@
   // time.
   var ALIASES = { mi: "monkey", mi1: "monkey" };
 
+  // (read from the address by index.html's head script, which then takes it
+  // out of the address)
   function requestedGame() {
-    var m = /[?&]game=([A-Za-z0-9_-]+)/.exec(window.location.search);
-    if (!m) return null;
-    var name = m[1].toLowerCase();
+    var name = String(window.jsscummvmGame || "");
+    if (!/^[A-Za-z0-9_-]+$/.test(name)) return null;
+    name = name.toLowerCase();
     return ALIASES[name] || name;
   }
 
