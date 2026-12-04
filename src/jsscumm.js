@@ -736,7 +736,7 @@ function assert(condition) {
       el.dataset.index = i;
       el.style.setProperty("--spine-bg", (cs && cs.getPropertyValue("--spine-bg").trim()) || "#3a3f5a");
       if (cs && cs.getPropertyValue("--spine-ink").trim()) el.style.setProperty("--spine-ink", cs.getPropertyValue("--spine-ink").trim());
-      ["front", "back", "spine", "side", "top", "bottom"].forEach(function(f) {
+      ["floor", "front", "back", "spine", "side", "top", "bottom"].forEach(function(f) {
         var face = document.createElement("i"), name;
         face.className = "box3d-" + f;
         if ((f == "spine" || f == "side") && spine) face.style.backgroundImage = spine;
@@ -766,7 +766,9 @@ function assert(condition) {
   }
 
   // Each box where it stands for the row's place (a fraction while it is
-  // dragged): t boxes from the front, turned to it, and pushed back
+  // dragged): t boxes from the front, turned to it, and pushed back. The
+  // one in front is held as a box taken off the shelf is (turn), turned a
+  // little to show its spine and its depth, and a little from above.
   function layoutCarousel() {
     if (!carousel || !carousel.open) return;
     var stage = carousel.querySelector(".carousel-stage"), sw = stage.clientWidth, sh = stage.clientHeight,
@@ -777,13 +779,13 @@ function assert(condition) {
           sg = t < 0 ? -1 : 1, near = Math.min(a, 1), far = Math.max(a - 1, 0),
           x = sg * (near * unit * 1.08 + far * unit * 0.56),
           z = -(near * unit * 0.5 + far * unit * 0.28) - D / 2,
-          ry = -sg * near * 40, el = b.el;
+          ry = (1 - near) * 22 - sg * near * 40, rx = (1 - near) * 4 + near * 2, el = b.el;
       el.style.width = W + "px";
       el.style.height = H + "px";
       el.style.setProperty("--d", D + "px");
       el.style.setProperty("--w-half", W / 2 + "px");
       el.style.setProperty("--h-half", H / 2 + "px");
-      el.style.transform = "translate3d(" + (x - W / 2) + "px," + (-H / 2) + "px," + z + "px) rotateY(" + ry + "deg)";
+      el.style.transform = "translate3d(" + (x - W / 2) + "px," + (-H / 2) + "px," + z + "px) rotateX(" + -rx + "deg) rotateY(" + ry + "deg)";
       el.style.opacity = a > 4.6 ? "0" : "1";
       el.style.pointerEvents = a > 4.6 ? "none" : "";
       el.classList.toggle("is-front", i === front);

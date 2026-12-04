@@ -2604,7 +2604,31 @@
       letter-spacing: .04em;
       cursor: pointer;
     }
-    .carousel-prev, .carousel-next, .carousel-close { padding: 0; font-size: 24px; }
+    .carousel-button { display: inline-flex; align-items: center; justify-content: center; }
+    .carousel-prev, .carousel-next, .carousel-close { width: 44px; padding: 0; }
+    .carousel-button svg {
+      width: 22px;
+      height: 22px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .carousel-close svg { width: 18px; height: 18px; }
+    /* each box's shadow on the floor it stands on, under and behind it */
+    .carousel .box3d > .box3d-floor {
+      left: 50%;
+      top: 50%;
+      width: calc(100% + var(--d) * 2.4);
+      height: calc(var(--d) * 4);
+      margin: calc(var(--d) * -2) 0 0 calc(-50% - var(--d) * 1.2);
+      background: radial-gradient(closest-side, #000c, #0006 55%, #0000);
+      backface-visibility: visible;
+      /* where the bottom is (.box3d-bottom), a pixel under it */
+      transform: rotateX(-90deg) translateZ(calc(var(--h-half, 0px) + 1px));
+    }
+    .carousel .box3d > .box3d-floor::after { content: none; }
     .carousel-button:hover { border-color: #ffd59aaa; color: #fff; }
     .carousel-button:focus-visible { outline: 2px solid #ffd59a; outline-offset: 2px; }
     .carousel-button:disabled { opacity: .4; cursor: default; }
@@ -2801,13 +2825,13 @@
   </button>
   <dialog class="carousel" id="carousel" aria-labelledby="carousel-title">
     <h2 class="carousel-title" id="carousel-title">Games</h2>
-    <button type="button" class="carousel-button carousel-close" aria-label="Close">&#x2715;</button>
+    <button type="button" class="carousel-button carousel-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
     <div class="carousel-stage"><div class="carousel-track"></div></div>
     <p class="carousel-name" aria-live="polite"></p>
     <div class="carousel-nav">
-      <button type="button" class="carousel-button carousel-prev" aria-label="Previous game">&#x2039;</button>
+      <button type="button" class="carousel-button carousel-prev" aria-label="Previous game"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg></button>
       <button type="button" class="carousel-button carousel-load">Load</button>
-      <button type="button" class="carousel-button carousel-next" aria-label="Next game">&#x203A;</button>
+      <button type="button" class="carousel-button carousel-next" aria-label="Next game"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg></button>
     </div>
   </dialog>
 
@@ -3125,7 +3149,7 @@
     and any of them may not work properly.
   </p>
 
-  <script type="text/javascript" src="src/jsscumm.js?v=72e6fc0e"></script>
+  <script type="text/javascript" src="src/jsscumm.js?v=320d2df8"></script>
   <script type="text/javascript" src="src/system.js?v=009747c0"></script>
   <script type="text/javascript" src="src/stream.js?v=e108ba4e"></script>
   <script type="text/javascript" src="src/engines/scumm/common/scumm.js?v=473ab0e0"></script>
