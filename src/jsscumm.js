@@ -15,14 +15,37 @@ var ScummVM = {
   debugLevel: 3
 };
 
+// The log reads like a DOS screen: each line goes at the bottom, above the
+// prompt, and the screen follows it down -- unless it has been scrolled up
+// to read something, when it stays put until scrolled back to the bottom.
+var logScreen = null, logFollow = true, logScroll = false;
+function logToBottom() {
+  logScroll = false;
+  if (logFollow) logScreen.scrollTop = logScreen.scrollHeight;
+}
 function log(message) {
   // window.console.log(message);
   var el = document.getElementById("console");
   if (!el) return;
-  el.insertAdjacentHTML("afterbegin", message + "<br />");
+  if (!logScreen) {
+    logScreen = el.parentNode;
+    logScreen.addEventListener("scroll", function() {
+      logFollow = logScreen.scrollTop + logScreen.clientHeight >= logScreen.scrollHeight - 8;
+    });
+    var details = logScreen.parentNode;
+    details.addEventListener("toggle", function() {
+      if (details.open) { logFollow = true; logToBottom(); }
+    });
+  }
+  el.insertAdjacentHTML("beforeend", message + "<br />");
   // keep the newest few hundred lines; it used to grow for the whole game
   if (el.childNodes.length > 1000)
-    while (el.childNodes.length > 600) el.removeChild(el.lastChild);
+    while (el.childNodes.length > 600) el.removeChild(el.firstChild);
+  // once a frame however many lines came, and not while it is closed
+  if (!logScroll && logScreen.parentNode.open) {
+    logScroll = true;
+    window.requestAnimationFrame(logToBottom);
+  }
 }
 
 function debug(level, message) {

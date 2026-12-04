@@ -1226,30 +1226,44 @@
 
     /* log --------------------------------------------------------------- */
 
+    /* the engine's log as an MS-DOS screen: grey VGA text on black, the
+       title an inverse bar, the newest line at the bottom over a prompt */
     .log {
       width: min(760px, 92vw);
-      border: 1px solid #0000004d;
-      border-radius: 8px;
-      background: #0000001a;
+      border: 2px solid #aaa;
+      background: #000;
+      box-shadow: 0 0 0 4px #000, 0 10px 30px #0006;
+      color: #aaa;
+      /* 16px is the font's own size: every pixel on a pixel */
+      font: 16px/16px "Less Perfect DOS VGA", "Consolas", "Lucida Console", ui-monospace, monospace;
+      -webkit-font-smoothing: none;
+      font-smooth: never;
     }
     .log > summary {
-      padding: 8px 14px;
+      display: block;
+      padding: 2px 8px;
+      background: #aaa;
+      color: #000;
       cursor: pointer;
-      font-size: 12px;
-      letter-spacing: .1em;
       text-transform: uppercase;
-      color: #3b1a00;
+      list-style: none;
+      -webkit-user-select: none;
       user-select: none;
     }
-    .log > summary:hover { color: #000; }
-    #console {
-      max-height: 220px;
+    .log > summary::-webkit-details-marker { display: none; }
+    .log > summary::before { content: "\25BA  "; }
+    .log[open] > summary::before { content: "\25BC  "; }
+    .log > summary:hover,
+    .log > summary:focus-visible { background: #fff; outline: none; }
+    .log-screen {
+      max-height: 240px;
       overflow-y: auto;
-      padding: 0 14px 12px;
-      border-top: 1px solid #0000004d;
-      font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      color: #2a1200;
+      padding: 4px 8px 6px;
+      text-shadow: 0 0 3px rgba(170,170,170,.45);
       overflow-wrap: anywhere;
+      scrollbar-color: #aaa #000;
+      -webkit-user-select: text;
+      user-select: text;
     }
 
     .hint { margin: 0; font-size: 13px; color: #1e0c00; text-align: center; }
@@ -2445,10 +2459,6 @@
     /* the page's own text sits on the desk */
     .has-room .masthead h1 { color: #f6e9d8; text-shadow: 0 1px 3px #000c; }
     .has-room .masthead p { color: #e2c6ae; text-shadow: 0 1px 2px #000, 0 0 6px #000a; }
-    .has-room .log { border-color: #0007; background: #1e100acc; }
-    .has-room .log > summary { color: #d9c3a6; }
-    .has-room .log > summary:hover { color: #fff1dc; }
-    .has-room #console { border-top-color: #0007; color: #c7b096; }
     .has-room .hint,
     .has-room .credit { color: #f3e3cb; text-shadow: 0 1px 2px #000, 0 0 6px #000a; }
     .has-room .hint kbd { border-color: #0008; background: #24140bdd; color: #fff1dc; text-shadow: none; }
@@ -3053,7 +3063,7 @@
 
   <details class="log">
     <summary>Engine log</summary>
-    <div id="console"></div>
+    <div class="log-screen"><div id="console"></div><span class="log-prompt">C:\&gt;<span class="dos-cursor"></span></span></div>
   </details>
 
   <section class="hint feed-help" aria-labelledby="feed-help-title">
@@ -3149,7 +3159,7 @@
     and any of them may not work properly.
   </p>
 
-  <script type="text/javascript" src="src/jsscumm.js?v=320d2df8"></script>
+  <script type="text/javascript" src="src/jsscumm.js?v=79b62403"></script>
   <script type="text/javascript" src="src/system.js?v=009747c0"></script>
   <script type="text/javascript" src="src/stream.js?v=e108ba4e"></script>
   <script type="text/javascript" src="src/engines/scumm/common/scumm.js?v=473ab0e0"></script>
