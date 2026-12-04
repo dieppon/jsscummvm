@@ -551,10 +551,15 @@
        what else the page has, as the screen cannot climb out of them. */
     .screen-container.is-page-fs {
       position: fixed;
-      inset: 0;
+      top: 0;
+      left: 0;
       z-index: 100;
-      width: auto;
-      height: auto;
+      /* what is seen of the window, between Safari's bars as they come and
+         go (dvw/dvh); vw/vh where a browser has no dynamic units */
+      width: 100vw;
+      width: 100dvw;
+      height: 100vh;
+      height: 100dvh;
       padding: env(safe-area-inset-top) env(safe-area-inset-right)
                env(safe-area-inset-bottom) env(safe-area-inset-left);
     }
