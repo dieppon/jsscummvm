@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "JS ScummVM",
-  "short_name": "ScummVM",
+  "name": "JSScummVM",
+  "short_name": "JSScummVM",
   "description": "LucasArts' SCUMM adventure games, played in the browser from a webЯcade feed.",
   "lang": "en",
   "scope": "./",
