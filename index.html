@@ -166,6 +166,13 @@
       --case-w: calc(var(--screen-w) + var(--bezel) * 2 + var(--pad) * 2 + 6px);
       --pad: calc(var(--screen-w) * 0.11);
     }
+    /* the log and the instructions span the desk: the monitor and the
+       speakers either side of it (each 0.3 of the screen, 0.05 apart);
+       where the speakers go, a comfortable column instead */
+    body { --desk-w: min(92vw, calc(var(--case-w) + var(--screen-w) * 0.7)); }
+    @media (max-width: 899px), (hover: none) and (pointer: coarse) and (max-height: 500px) {
+      body { --desk-w: min(680px, 92vw); }
+    }
 
     /* 100vh counts browser chrome that is not actually on screen on mobile;
        dvh is the real visible height. */
@@ -1229,7 +1236,7 @@
     /* the engine's log as an MS-DOS screen: grey VGA text on black, the
        title an inverse bar, the newest line at the bottom over a prompt */
     .log {
-      width: min(760px, 92vw);
+      width: var(--desk-w);
       border: 2px solid #aaa;
       background: #000;
       box-shadow: 0 0 0 4px #000, 0 10px 30px #0006;
@@ -1273,7 +1280,7 @@
     /* dressed as scummvm.org's boxes: a pale yellow panel holding white
        boxes with round corners, each under a yellow tab with its title */
     .feed-help {
-      width: min(680px, 92vw);
+      width: var(--desk-w);
       padding: 8px;
       border-radius: 8px;
       background: #fbf1ce;
