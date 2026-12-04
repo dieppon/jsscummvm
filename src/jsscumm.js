@@ -760,12 +760,16 @@ function assert(condition) {
   // --- full screen ----------------------------------------------------------
   // The screen alone, as large as fits (index.html's :fullscreen rules), from
   // the button by the power switch or Alt+Enter, as in DOSBox. On a touch
-  // screen the game keys go with it. Where the browser cannot (an iPhone),
-  // there is no button.
+  // screen the game keys go with it. Where the browser has no full screen
+  // for a page (an iPhone's Safari), the screen fills the browser's window
+  // instead (index.html's is-page-fs).
   var fsTarget = document.querySelector(".screen-container"),
       fsButton = document.getElementById("fullscreen-switch"),
       vkeys = document.querySelector(".vkeys"),
-      vkeysHome = vkeys && vkeys.parentNode, vkeysNext = vkeys && vkeys.nextSibling;
+      vkeysHome = vkeys && vkeys.parentNode, vkeysNext = vkeys && vkeys.nextSibling,
+      viewport = document.querySelector('meta[name="viewport"]'),
+      viewportContent = viewport && viewport.getAttribute("content"),
+      pageFs = false;
   function fullscreenElement() {
     return document.fullscreenElement || document.webkitFullscreenElement || null;
   }
@@ -773,9 +777,21 @@ function assert(condition) {
     return !!(fsTarget && (fsTarget.requestFullscreen || fsTarget.webkitRequestFullscreen) &&
               (document.fullscreenEnabled || document.webkitFullscreenEnabled));
   }
+  // the window's full screen: the page reaches under the notch and the home
+  // bar (viewport-fit=cover), and the screen keeps clear of them itself
+  function setPageFullscreen(on) {
+    pageFs = on;
+    root.classList.toggle("is-page-fs", on);
+    fsTarget.classList.toggle("is-page-fs", on);
+    if (viewport) viewport.setAttribute("content", on ? viewportContent + ", viewport-fit=cover" : viewportContent);
+    if (on) window.scrollTo(0, 0);
+    fullscreenChanged();
+  }
   ScummVM.toggleFullscreen = function() {
     var p;
-    if (!canFullscreen()) return;
+    if (!fsTarget) return;
+    if (pageFs) { setPageFullscreen(false); return; }
+    if (!canFullscreen()) { setPageFullscreen(true); return; }
     if (fullscreenElement()) p = (document.exitFullscreen || document.webkitExitFullscreen).call(document);
     else {
       // asked for with full screen, so Esc is the game's from the start
@@ -797,16 +813,17 @@ function assert(condition) {
     } catch (e) { /* not allowed here */ }
   }
   function fullscreenChanged() {
-    var on = fullscreenElement() === fsTarget;
-    lockEscape(on);
+    var on = pageFs || fullscreenElement() === fsTarget;
+    if (!pageFs) lockEscape(on);
     root.classList.toggle("is-fullscreen", on);
+    fsTarget.classList.toggle("is-fs", on);
     if (fsButton) fsButton.setAttribute("aria-pressed", on ? "true" : "false");
     if (vkeys) {
       if (on) fsTarget.appendChild(vkeys);
       else if (vkeys.parentNode !== vkeysHome) vkeysHome.insertBefore(vkeys, vkeysNext);
     }
   }
-  if (fsButton && canFullscreen()) {
+  if (fsButton && fsTarget) {
     fsButton.hidden = false;
     fsButton.addEventListener("click", function() { ScummVM.toggleFullscreen(); });
   }

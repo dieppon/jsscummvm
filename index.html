@@ -530,8 +530,8 @@
     }
 
     /* full screen: the screen alone, as large as fits at 4:3, on black
-       (two rules: a browser drops a rule with a selector it does not know) */
-    .screen-container:fullscreen {
+       (is-fs, set by jsscumm.js in either kind of full screen below) */
+    .screen-container.is-fs {
       /* measured on the full-screen box itself (container units), not the
          viewport, which on an iPad is not the space full screen gives */
       container-type: size;
@@ -545,19 +545,25 @@
       border-radius: 0;
       box-shadow: none;
     }
-    .screen-container:-webkit-full-screen {
-      /* measured on the full-screen box itself (container units), not the
-         viewport, which on an iPad is not the space full screen gives */
-      container-type: size;
-      --screen-w: min(100cqw, 100cqh * 4 / 3);
-      width: 100%;
-      height: 100%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border: 0;
-      border-radius: 0;
-      box-shadow: none;
+    /* An iPhone's Safari has no full screen for a page: there the screen
+       fills the browser's window instead, over the rest of the page, clear
+       of the notch and the home bar. Its monitor and desk are lifted above
+       what else the page has, as the screen cannot climb out of them. */
+    .screen-container.is-page-fs {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      width: auto;
+      height: auto;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right)
+               env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+    html.is-page-fs, html.is-page-fs body { overflow: hidden; overscroll-behavior: none; }
+    html.is-page-fs .crt { z-index: 1000; }
+    html.is-page-fs .monitor-inner { z-index: 1000; }
+    html.is-page-fs .screen-container.is-page-fs .vkeys {
+      padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+               max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
     }
 
     /* screen overlays --------------------------------------------------- */
@@ -2487,8 +2493,7 @@
     .vkey:focus-visible { outline: 2px solid #7d78ff; outline-offset: 2px; }
     /* leaving full screen: a key only there (a tablet has no Esc) */
     .vkey-fs { display: none; }
-    .screen-container:fullscreen .vkey-fs { display: flex; }
-    .screen-container:-webkit-full-screen .vkey-fs { display: flex; }
+    .screen-container.is-fs .vkey-fs { display: flex; }
     .vkey[aria-pressed="true"] { background: linear-gradient(#dcd5c3, #c9c1ab); }
     /* what the Keyboard key types into: there, so a phone raises its
        keyboard, but not to be seen (16px, or iOS zooms in on it) */
@@ -2508,64 +2513,42 @@
        of the picture, the last of them to leave full screen: left and right held
        sideways, above and below upright, made of glass. On a
        phone the picture makes room for them; on a tablet it keeps the whole
-       screen, and they lie over it. (Each rule twice: a browser drops a
-       rule with a selector it does not know.) */
+       screen, and they lie over it. */
     @media (hover: none) and (pointer: coarse) {
-      .screen-container:fullscreen .vkeys {
+      .screen-container.is-fs .vkeys {
         position: absolute; inset: 0; z-index: 3; transform: none;
         display: grid; gap: 8px; padding: 8px; width: auto; max-width: none;
         line-height: normal; pointer-events: none;
         grid-template-columns: repeat(12, 1fr); grid-template-rows: auto 1fr auto;
       }
-      .screen-container:-webkit-full-screen .vkeys {
-        position: absolute; inset: 0; z-index: 3; transform: none;
-        display: grid; gap: 8px; padding: 8px; width: auto; max-width: none;
-        line-height: normal; pointer-events: none;
-        grid-template-columns: repeat(12, 1fr); grid-template-rows: auto 1fr auto;
-      }
-      .screen-container:fullscreen .vkey { pointer-events: auto; }
-      .screen-container:-webkit-full-screen .vkey { pointer-events: auto; }
-      .screen-container:fullscreen .vkey:nth-of-type(-n+4) { grid-row: 1; grid-column: span 3; }
-      .screen-container:-webkit-full-screen .vkey:nth-of-type(-n+4) { grid-row: 1; grid-column: span 3; }
-      .screen-container:fullscreen .vkey:nth-of-type(n+5) { grid-row: 3; grid-column: span 3; }
-      .screen-container:-webkit-full-screen .vkey:nth-of-type(n+5) { grid-row: 3; grid-column: span 3; }
+      .screen-container.is-fs .vkey { pointer-events: auto; }
+      .screen-container.is-fs .vkey:nth-of-type(-n+4) { grid-row: 1; grid-column: span 3; }
+      .screen-container.is-fs .vkey:nth-of-type(n+5) { grid-row: 3; grid-column: span 3; }
     }
     @media (hover: none) and (pointer: coarse) and (orientation: landscape) {
-      .screen-container:fullscreen .vkeys {
+      .screen-container.is-fs .vkeys {
         grid-template-columns: 84px 1fr 84px;
         grid-template-rows: 1fr repeat(4, auto) 1fr;
       }
-      .screen-container:-webkit-full-screen .vkeys {
-        grid-template-columns: 84px 1fr 84px;
-        grid-template-rows: 1fr repeat(4, auto) 1fr;
-      }
-      .screen-container:fullscreen .vkey:nth-of-type(-n+4) { grid-column: 1; }
-      .screen-container:-webkit-full-screen .vkey:nth-of-type(-n+4) { grid-column: 1; }
-      .screen-container:fullscreen .vkey:nth-of-type(n+5) { grid-column: 3; }
-      .screen-container:-webkit-full-screen .vkey:nth-of-type(n+5) { grid-column: 3; }
-      .screen-container:fullscreen .vkey:nth-of-type(4n+1) { grid-row: 2; }
-      .screen-container:-webkit-full-screen .vkey:nth-of-type(4n+1) { grid-row: 2; }
-      .screen-container:fullscreen .vkey:nth-of-type(4n+2) { grid-row: 3; }
-      .screen-container:-webkit-full-screen .vkey:nth-of-type(4n+2) { grid-row: 3; }
-      .screen-container:fullscreen .vkey:nth-of-type(4n+3) { grid-row: 4; }
-      .screen-container:-webkit-full-screen .vkey:nth-of-type(4n+3) { grid-row: 4; }
-      .screen-container:fullscreen .vkey:nth-of-type(4n) { grid-row: 5; }
-      .screen-container:-webkit-full-screen .vkey:nth-of-type(4n) { grid-row: 5; }
+      .screen-container.is-fs .vkey:nth-of-type(-n+4) { grid-column: 1; }
+      .screen-container.is-fs .vkey:nth-of-type(n+5) { grid-column: 3; }
+      .screen-container.is-fs .vkey:nth-of-type(4n+1) { grid-row: 2; }
+      .screen-container.is-fs .vkey:nth-of-type(4n+2) { grid-row: 3; }
+      .screen-container.is-fs .vkey:nth-of-type(4n+3) { grid-row: 4; }
+      .screen-container.is-fs .vkey:nth-of-type(4n) { grid-row: 5; }
     }
     /* a phone: the picture between the keys */
     @media (hover: none) and (pointer: coarse) and (max-width: 599px),
            (hover: none) and (pointer: coarse) and (max-height: 500px) {
-      .screen-container:fullscreen { --screen-w: min(100cqw, (100cqh - 144px) * 4 / 3); }
-      .screen-container:-webkit-full-screen { --screen-w: min(100cqw, (100cqh - 144px) * 4 / 3); }
+      .screen-container.is-fs { --screen-w: min(100cqw, (100cqh - 144px) * 4 / 3); }
     }
     @media (hover: none) and (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
-      .screen-container:fullscreen { --screen-w: min(100cqw - 200px, 100cqh * 4 / 3); }
-      .screen-container:-webkit-full-screen { --screen-w: min(100cqw - 200px, 100cqh * 4 / 3); }
+      .screen-container.is-fs { --screen-w: min(100cqw - 200px, 100cqh * 4 / 3); }
     }
     /* in full screen, the keys are glass: the game shows through them,
        blurred, with a lit edge (a phone as a tablet) */
     @media (hover: none) and (pointer: coarse) {
-      .screen-container:fullscreen .vkey {
+      .screen-container.is-fs .vkey {
         background: linear-gradient(160deg, #ffffff38, #ffffff0d 45%, #ffffff14);
         -webkit-backdrop-filter: blur(10px) saturate(160%);
         backdrop-filter: blur(10px) saturate(160%);
@@ -2577,31 +2560,9 @@
         color: #fff;
         text-shadow: 0 1px 2px #0009;
       }
-      .screen-container:fullscreen .vkey small { color: #ffffffb3; }
-      .screen-container:fullscreen .vkey:active,
-      .screen-container:fullscreen .vkey[aria-pressed="true"] {
-        transform: translateY(1px);
-        background: linear-gradient(160deg, #ffffff59, #ffffff26 45%, #ffffff33);
-        box-shadow:
-          inset 0 1px 0 #ffffff99,
-          inset 0 -1px 0 #ffffff26,
-          0 2px 6px #0006;
-      }
-      .screen-container:-webkit-full-screen .vkey {
-        background: linear-gradient(160deg, #ffffff38, #ffffff0d 45%, #ffffff14);
-        -webkit-backdrop-filter: blur(10px) saturate(160%);
-        backdrop-filter: blur(10px) saturate(160%);
-        border: 1px solid #ffffff40;
-        box-shadow:
-          inset 0 1px 0 #ffffff80,
-          inset 0 -1px 0 #ffffff1a,
-          0 4px 14px #0006;
-        color: #fff;
-        text-shadow: 0 1px 2px #0009;
-      }
-      .screen-container:-webkit-full-screen .vkey small { color: #ffffffb3; }
-      .screen-container:-webkit-full-screen .vkey:active,
-      .screen-container:-webkit-full-screen .vkey[aria-pressed="true"] {
+      .screen-container.is-fs .vkey small { color: #ffffffb3; }
+      .screen-container.is-fs .vkey:active,
+      .screen-container.is-fs .vkey[aria-pressed="true"] {
         transform: translateY(1px);
         background: linear-gradient(160deg, #ffffff59, #ffffff26 45%, #ffffff33);
         box-shadow:
@@ -2947,7 +2908,7 @@
     and any of them may not work properly.
   </p>
 
-  <script type="text/javascript" src="src/jsscumm.js?v=25c147d9"></script>
+  <script type="text/javascript" src="src/jsscumm.js?v=a4130304"></script>
   <script type="text/javascript" src="src/system.js?v=009747c0"></script>
   <script type="text/javascript" src="src/stream.js?v=e108ba4e"></script>
   <script type="text/javascript" src="src/engines/scumm/common/scumm.js?v=473ab0e0"></script>
