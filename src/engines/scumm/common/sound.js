@@ -40,6 +40,45 @@
     try { return !!new Audio().canPlayType(type); } catch (e) { return false; }
   }
 
+  // The one audio element every track plays in. An iPhone lets an element
+  // play on its own only once a tap has started that element itself, so a
+  // new element for each track was silent until the next tap; this one is
+  // started (on a moment of silence) by the first tap, key or click on the
+  // page, and from then on plays each track as the game asks for it.
+  var cdPlayer = null, cdUnlocked = false, silence = null;
+  function cdElement() {
+    if (!cdPlayer) cdPlayer = new Audio();
+    return cdPlayer;
+  }
+  function silentWav() {
+    var n = 800, b = new Uint8Array(44 + n), v = new DataView(b.buffer), i;
+    function tag(at, str) { for (var k = 0; k < 4; k++) b[at + k] = str.charCodeAt(k); }
+    tag(0, "RIFF"); v.setUint32(4, 36 + n, true); tag(8, "WAVE");
+    tag(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+    tag(36, "data"); v.setUint32(40, n, true);
+    for (i = 44; i < b.length; i++) b[i] = 0x80;
+    return URL.createObjectURL(new Blob([b], {type: "audio/wav"}));
+  }
+  function unlockCD() {
+    var el, p, eng = ScummVM.engine;
+    if (cdUnlocked) return;
+    cdUnlocked = true;
+    ["touchend", "click", "keydown"].forEach(function(ev) { window.removeEventListener(ev, unlockCD, true); });
+    // a track waiting for this tap starts by itself (loadCDTrack's resume)
+    if (eng && eng._cdAudio) return;
+    el = cdElement();
+    try {
+      el.src = silence || (silence = silentWav());
+      p = el.play();
+      if (p && p.then) p.then(function() { if (el.src == silence) el.pause(); }, function() { cdUnlocked = false; listenForUnlock(); });
+    } catch (e) { /* no audio here */ }
+  }
+  function listenForUnlock() {
+    ["touchend", "click", "keydown"].forEach(function(ev) { window.addEventListener(ev, unlockCD, true); });
+  }
+  listenForUnlock();
+
   // --- muting ---------------------------------------------------------------
 
   // The speaker's knob (jsscumm.js) mutes the whole game -- samples, AdLib
@@ -377,27 +416,35 @@
     function startTrack(url) {
       var audio;
       if (t._cdStatus !== status || t._cdAudio) { release(); return; }
-      audio = t._cdAudio = new Audio(url);
+      // the shared player, now this cue's: what it was doing is dropped
+      audio = t._cdAudio = cdElement();
+      audio.pause();
+      audio._cue = status;
+      audio.onloadedmetadata = null;
+      audio.src = url;
       audio.muted = ScummVM.muted;
-      audio.addEventListener("timeupdate", function() {
+      audio.ontimeupdate = function() {
         if (status.end && audio.currentTime >= status.end) t.cdTrackEnded(audio, status);
-      });
-      audio.addEventListener("ended", function() { t.cdTrackEnded(audio, status); });
+      };
+      audio.onended = function() { t.cdTrackEnded(audio, status); };
       // heard: the game and the timer go on from here
-      audio.addEventListener("playing", release);
+      audio.onplaying = release;
       if (!into) { audio.currentTime = status.start; start(); return; }
-      audio.addEventListener("loadedmetadata", function() {
+      audio.onloadedmetadata = function() {
+        audio.onloadedmetadata = null;
         var len = (status.end || audio.duration) - status.start;
         if (len > 0 && into >= len) {
-          if (status.loops >= 0) { if (t._cdAudio === audio) t._cdAudio = null; release(); return; }
+          if (status.loops >= 0) { if (isOurs()) { audio.pause(); t._cdAudio = null; } release(); return; }
           into %= len;
         }
         audio.currentTime = status.start + into;
         start();
-      });
+      };
+      // still playing this cue (the player goes on to the next one's)
+      function isOurs() { return t._cdAudio === audio && audio._cue === status; }
 
       function start() {
-        if (t._cdAudio !== audio) { release(); return; }
+        if (!isOurs()) { release(); return; }
         var p = audio.play();
         // Blocked until the user clicks or presses a key: the game goes on,
         // and the track starts then, at the point the game has reached (the
@@ -409,7 +456,7 @@
             if (t._soundPaused) return;
             window.removeEventListener("mousedown", resume, true);
             window.removeEventListener("keydown", resume, true);
-            if (t._cdAudio !== audio || !audio.paused) return;
+            if (!isOurs() || !audio.paused) return;
             audio.currentTime = status.start + t._cdMusicTimer / 60;
             audio.play().catch(function() {});
           };
@@ -450,7 +497,7 @@
 
   // A track reached its end: loop it, or stop
   s.cdTrackEnded = function(audio, status) {
-    if (this._cdAudio !== audio) return;
+    if (this._cdAudio !== audio || audio._cue !== status) return;
     if (status.loops < 0 || --status.loops > 0) {
       audio.currentTime = status.start;
       if (audio.paused) audio.play();
