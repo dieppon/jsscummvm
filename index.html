@@ -1388,9 +1388,11 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
 
-    .credit { margin: 0; font-size: 12px; color: #3b1a00; text-align: center; }
+    /* the footer: the credits close together, as wide as the desk, each
+       paragraph's lines balanced rather than one long and a short last */
+    .credits { width: var(--desk-w); display: flex; flex-direction: column; gap: 4px; }
+    .credit { margin: 0; font-size: 12px; line-height: 1.45; color: #3b1a00; text-align: center; text-wrap: balance; }
     .credit a { color: #000; }
-    .credit + .credit { margin-top: 6px; }
 
     /* ---- the room ------------------------------------------------------ */
     /* Shown unless info mode is on: the computer on a 90s bedroom desk -- an oxblood wall with a framed picture and a cork
@@ -2496,7 +2498,7 @@
     /* the log, the instructions and the credits only show in info mode */
     html:not(.has-info) .log,
     html:not(.has-info) .hint,
-    html:not(.has-info) .credit { display: none; }
+    html:not(.has-info) .credits { display: none; }
 
     /* the Info switch, top right: info mode instead of the room */
     .page-switch {
@@ -2544,7 +2546,7 @@
     @media (hover: none) and (pointer: coarse) and (max-width: 599px),
            (hover: none) and (pointer: coarse) and (max-height: 500px) {
       body > .masthead { order: 1; }
-      .log, .hint, .credit { order: 2; }
+      .log, .hint, .credits { order: 2; }
       .page-switch {
         position: fixed;
         top: auto;
@@ -3168,6 +3170,7 @@
   </section>
   </div>
 
+  <footer class="credits">
   <p class="credit">
     CRT case adapted from
     <a href="https://codepen.io/manz/pen/yLbrpGV" target="_blank" rel="noopener">Manz's
@@ -3196,6 +3199,7 @@
     owners. No game files are included. Support for every game is incomplete,
     and any of them may not work properly.
   </p>
+  </footer>
 
   <script type="text/javascript" src="src/jsscumm.js?v=59edc34f"></script>
   <script type="text/javascript" src="src/system.js?v=009747c0"></script>
