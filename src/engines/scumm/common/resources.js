@@ -447,7 +447,9 @@
     window.console.log("loading resource "+type+" "+idx+" in room "+roomNr);
 
     if(type == "room") {
-      fileOffs = 0;
+      // resource.cpp getResourceRoomOffset: v8's offset is its LFLF's,
+      // the ROOM inside it one header on
+      fileOffs = t._version == 8 ? 8 : 0;
     } else {
       fileOffs = res.roomoffs[idx];
       if(fileOffs == RES_INVALID_OFFSET)
@@ -486,6 +488,14 @@
     var size = stream.length;
     log("dump "+tag+idx)
     log(stream.readString(size));
+  };
+
+  // The code of a room (the current one unless given) -- entry and exit
+  // scripts, local scripts, objects' verbs: the room itself before v8, its
+  // scripts' resource (RMSC) in v8
+  s.getRoomScriptsAddress = function(room) {
+    if(room === undefined) room = this._roomResource;
+    return this.getResourceAddress(this._version == 8 ? "room_script" : "room", room);
   };
 
   s.findResource = function(tag, source, debug) {

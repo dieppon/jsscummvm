@@ -1171,9 +1171,14 @@
       t.initVirtScreen(0, vs.topline, t._screenWidth, height, true, true);
     }
     room = t.getResourceAddress("room", t._roomResource);
-    ptr = t.findResource(MKID_BE("RMIH"), t.findResource(MKID_BE("RMIM"), room));
-    ptr.seek(8);
-    t._gdi.numZBuffer = ptr.readUI16() + 1;
+    if(t._version == 8) {
+      // v8 has no RMIH: the count is in RMHD (setupRoomSubBlocks)
+      t._gdi.numZBuffer = t._numZBuffer + 1;
+    } else {
+      ptr = t.findResource(MKID_BE("RMIH"), t.findResource(MKID_BE("RMIM"), room));
+      ptr.seek(8);
+      t._gdi.numZBuffer = ptr.readUI16() + 1;
+    }
 
     itemsize = (t._roomHeight + 4) * t._gdi.numStrips;
     size = itemsize * t._gdi.numZBuffer;

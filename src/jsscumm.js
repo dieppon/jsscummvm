@@ -53,8 +53,14 @@ function assert(condition) {
 (function(){
   var canvas = document.getElementById("jsscummvm");
   ScummVM.load = function(game) {
-    var t = ScummVM;
+    var t = ScummVM, v8 = !!(t.source && t.source.version >= 8);
     t.canvas = canvas;
+    // v8 (The Curse of Monkey Island) is drawn at 640x480, square pixels,
+    // shown as is; the older games at 320x200, doubled and stretched to 4:3
+    t.width = v8 ? 640 : 320;
+    t.height = v8 ? 480 : 200;
+    t.scale = v8 ? 1 : 2;
+    t.pixelAspect = v8 ? 1 : 1.2;
     t.init_graphics();
     t.engine = ScummVM.engines.SCUMM;
     // shutdown() leaves this set; clear it or the new run quits on its

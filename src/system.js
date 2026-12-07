@@ -30,7 +30,8 @@
         if(callback) callback();
         return;
       }
-      // v7's are <game>.LA0 and .LA1, not XOR-ed
+      // v7's are <game>.LA0 and .LA1, not XOR-ed; v8's go on to .LA2
+      if(src.version >= 8) file_nos = Object.keys(src.files).map(Number).sort();
       for(var i = 0; i < file_nos.length; i++) {
         if(src.version >= 7) ScummVM.engine.setFile(file_nos[i], game + ".la" + file_nos[i], src.files[file_nos[i]], 0);
         else ScummVM.engine.setFile(file_nos[i], game + ".00" + file_nos[i], src.files[file_nos[i]]);

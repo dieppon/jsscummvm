@@ -46,7 +46,9 @@
     // v7: the index and the rooms are .LA0 and .LA1, not XOR-ed
     ft: {title: "Full Throttle", version: 7, files: /^ft$/},
     // The Dig's music and voices are iMUSE bundles, read whole up front
-    dig: {title: "The Dig", version: 7, files: /^dig$/, bundles: /\.bun$/i}
+    dig: {title: "The Dig", version: 7, files: /^dig$/, bundles: /\.bun$/i},
+    // v8: the rooms on two discs, .LA1 and .LA2, both read
+    comi: {title: "The Curse of Monkey Island", version: 8, files: /^comi$/}
   };
 
   // Names games go by besides ScummVM's, normalised as norm() leaves them
@@ -229,7 +231,7 @@
   function findDataFiles(archive, game) {
     var pairs = {}, key, best = null;
     archive.entries.forEach(function (e) {
-      var m = (game.version >= 7 ? /^(.*)\.la([01])$/i : /^(.*)\.00([01])$/i).exec(base(e.name));
+      var m = (game.version >= 7 ? /^(.*)\.la(\d)$/i : /^(.*)\.00([01])$/i).exec(base(e.name));
       if (junk(e.name) || !m) return;
       key = dir(e.name) + m[1].toLowerCase();
       (pairs[key] = pairs[key] || {name: m[1].toLowerCase()})[m[2]] = e;
@@ -357,7 +359,18 @@
         return archive.read(pair[1], function (f) { report(label, f); });
       }).then(function (data) {
         source.files[1] = binaryString(data);
-      }, function (err) {
+        // a game on more than one disc (v8): .LA2 and on, one after another
+        return (function nextDisc(k) {
+          var label;
+          if (!pair[k]) return;
+          label = "Reading " + base(pair[k].name).toUpperCase();
+          report(label, 0);
+          return archive.read(pair[k], function (f) { report(label, f); }).then(function (bytes) {
+            source.files[k] = binaryString(bytes);
+            return nextDisc(k + 1);
+          });
+        })(2);
+      }).then(null, function (err) {
         throw new Error("Cannot read the game's files (" + err.message + ").");
       }).then(function () {
         // the speech too, all of it, before the game starts: the archive

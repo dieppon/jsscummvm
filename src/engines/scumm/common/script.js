@@ -518,7 +518,7 @@
       case "local":
       case "room":
         if(slot.ptr) t._scriptOrgPointer = slot.ptr;
-        else t._scriptOrgPointer = t.getResourceAddress("room", t._roomResource);
+        else t._scriptOrgPointer = t.getRoomScriptsAddress();
         if(!t._scriptOrgPointer)
           log("FAIL!");
         t._lastCodePointer = t._scriptOrgPointer.newRelativeStream();
@@ -578,7 +578,8 @@
     }
 
     if(!od.OBCDoffset) return null;
-    res = t.getResourceAddress("room", t._roomResource);
+    // the room's code: in v8, its RMSC
+    res = t.getRoomScriptsAddress();
     if(!res) return null;
     return { res: res, abs: od.OBCDoffset, where: "room" };
   };
@@ -614,6 +615,15 @@
     if(!verbOffs) return 0;
 
     ptr.seek(loc.abs + verbOffs + t._resourceHeaderSize, true);
+    // v8: pairs of a 32-bit verb and offset, the offset from past the header
+    if(t._version == 8) {
+      for(;;) {
+        code = ptr.readUI32();
+        if(!code) return 0;
+        rel = ptr.readUI32();
+        if(code == entry || code == 0xFFFFFFFF) return verbOffs + t._resourceHeaderSize + rel;
+      }
+    }
     for(;;) {
       code = ptr.readUI8();
       if(!code) return 0;              // end of table, no handler

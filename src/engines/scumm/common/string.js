@@ -697,9 +697,10 @@
       if(chr == 0xFF) {
         chr = seekStream.readUI8();
         num++;
+        // v8's parameters are 32-bit
         if(chr != 1 && chr != 2 && chr != 3 && chr != 8) {
-          seekStream.seek(2);
-          num += 2;
+          seekStream.seek(t._version == 8 ? 4 : 2);
+          num += t._version == 8 ? 4 : 2;
         }
       }
     }
@@ -730,7 +731,7 @@
   // verb, name and string codes; the ones that drive the text output itself
   // (newline, keep, wait, colour...) are passed through for the renderer.
   s.convertMessageToString = function(msg) {
-    var t = this, dst = "", i = 0, chr, val;
+    var t = this, dst = "", i = 0, chr, val, n;
 
     if(!msg) return "";
 
@@ -742,19 +743,22 @@
         if(chr == 1 || chr == 2 || chr == 3 || chr == 8) {
           dst += "\xFF" + String.fromCharCode(chr);
         } else {
-          val = (msg.charCodeAt(i) | (msg.charCodeAt(i + 1) << 8)) & 0xFFFF;
+          // v8's parameters are 32-bit
+          n = t._version == 8 ? 4 : 2;
+          val = n == 4 ? (msg.charCodeAt(i) | (msg.charCodeAt(i + 1) << 8) | (msg.charCodeAt(i + 2) << 16) | (msg.charCodeAt(i + 3) << 24)) >>> 0
+                       : (msg.charCodeAt(i) | (msg.charCodeAt(i + 1) << 8)) & 0xFFFF;
           switch(chr) {
             case 4: dst += t.convertIntMessage(val); break;
             case 5: dst += t.convertVerbMessage(val); break;
             case 6: dst += t.convertNameMessage(val); break;
             case 7: dst += t.convertStringMessage(val); break;
             case 9: case 10: case 12: case 13: case 14:
-              dst += "\xFF" + String.fromCharCode(chr) + msg.charAt(i) + msg.charAt(i + 1);
+              dst += "\xFF" + String.fromCharCode(chr) + msg.substr(i, n);
               break;
             default:
-              i -= 2;
+              i -= n;
           }
-          i += 2;
+          i += n;
         }
       } else if(chr != 0x40) { // '@' is padding
         dst += String.fromCharCode(chr);
