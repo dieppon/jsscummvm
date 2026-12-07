@@ -969,6 +969,12 @@
   SmushPlayer.prototype.release = function() {
     var t = this, done = t.done;
     window.clearTimeout(t.timer);
+    // CoMI's movie sound: played out to its end, or cut short with the movie
+    if (t._IACTstream) {
+      if (t.endOfFile) t._IACTstream.finish(); else t._IACTstream.stop();
+      t._IACTstream = null;
+    }
+    t._IACTpos = 0;
     t.base = null;
     t.frameBuffer = null;
     t.deltaBlocks = null;
@@ -1116,6 +1122,8 @@
           var code = st.readUint16LE(), fl = st.readUint16LE(), unknown = st.readSint16LE(), userId = st.readUint16LE();
           if (!(code == 8 && fl == 46)) {
             if (t.vm._insane) t.vm._insane.procIACT(t.dst, 0, 0, 0, st, size - 8, 0, code, fl, unknown, userId);
+          } else if (t.vm._game == "comi") {
+            t.handleIACTComi(b, offset + 18, size - 18);
           } else if (t.vm._game == "dig" && !t.vm._demo && t._imuseDigital) {
             t.handleIACTAudio(b, offset, size, userId);
           }
@@ -1233,6 +1241,56 @@
     if (t.storeFrame) {
       t.frameBuffer = new Uint8Array(t.dst);
       t.storeFrame = false;
+    }
+  };
+
+  // smush_player.cpp handleIACT, The Curse of Monkey Island's half: its
+  // movies' sound comes in IACT blocks, cut up anywhere, which join into
+  // packets of a 2-byte length and 1024 stereo frames, each sample a byte
+  // shifted up by the packet's nibble for its side, or 0x80 and the sample
+  // itself; out as 16-bit big-endian stereo at 22050 Hz
+  SmushPlayer.prototype.handleIACTComi = function(b, p, bsize) {
+    var t = this, D = s.DiMUSE, out, o, q, count, v1, v2, value, val, len;
+    if (!t._IACToutput) { t._IACToutput = new Uint8Array(0x1000 + 4); t._IACTpos = 0; }
+    var buf = t._IACToutput;
+    while (bsize > 0) {
+      if (t._IACTpos >= 2) {
+        len = ((buf[0] << 8) | buf[1]) + 2 - t._IACTpos;
+        if (len > bsize) {
+          buf.set(b.subarray(p, p + bsize), t._IACTpos);
+          t._IACTpos += bsize;
+          bsize = 0;
+        } else {
+          buf.set(b.subarray(p, p + len), t._IACTpos);
+          out = new Uint8Array(4096);
+          o = 0; q = 2;
+          v1 = buf[q++];
+          v2 = v1 >> 4;
+          v1 &= 0x0F;
+          for (count = 0; count < 1024; count++) {
+            value = buf[q++];
+            if (value == 0x80) { out[o++] = buf[q++]; out[o++] = buf[q++]; }
+            else { val = ((value << 24 >> 24) << v2) & 0xFFFF; out[o++] = val >> 8; out[o++] = val & 0xFF; }
+            value = buf[q++];
+            if (value == 0x80) { out[o++] = buf[q++]; out[o++] = buf[q++]; }
+            else { val = ((value << 24 >> 24) << v1) & 0xFFFF; out[o++] = val >> 8; out[o++] = val & 0xFF; }
+          }
+          if (!t._IACTstream && s.dimuseMakeQueuingAudioStream) t._IACTstream = s.dimuseMakeQueuingAudioStream(22050, true);
+          if (t._IACTstream) t._IACTstream.queueBuffer(out, 0x1000, true, D.FLAG_STEREO | D.FLAG_16BITS);
+          bsize -= len;
+          p += len;
+          t._IACTpos = 0;
+        }
+      } else {
+        if (bsize > 1 && t._IACTpos == 0) {
+          buf[0] = b[p++];
+          t._IACTpos = 1;
+          bsize--;
+        }
+        buf[t._IACTpos] = b[p++];
+        t._IACTpos++;
+        bsize--;
+      }
     }
   };
 
