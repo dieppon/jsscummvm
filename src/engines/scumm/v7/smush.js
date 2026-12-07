@@ -585,7 +585,10 @@
   // NutRenderer::drawCharV7, as SmushFont calls it: a v7 game's movie
   // fonts are drawn in their own colours (FT), or in the text's colour
   // where the glyph has 1
-  NutFont.prototype.drawChar = function(buf, clip, x, y, col, chr, hardcoded) {
+  // smushColorMode, v8's movies (nut_renderer.cpp drawCharV7): the glyph's
+  // -colour is the text's white (255), its -31 the black outline, the rest
+  // its own colours
+  NutFont.prototype.drawChar = function(buf, clip, x, y, col, chr, hardcoded, smushColorMode) {
     var g = this.chars[chr], width, height, minX, minY, i, j, v, color = col != -1 ? col : 1, row;
     if (!g) return 0;
     width = Math.min(g.width, clip.right - x);
@@ -599,6 +602,10 @@
         v = g.src[j * g.width + i];
         if (hardcoded) {
           if (v != g.transparency) buf[row + i] = v;
+        } else if (smushColorMode) {
+          if ((v << 24 >> 24) == -color) buf[row + i] = 0xFF;
+          else if ((v << 24 >> 24) == -31) buf[row + i] = 0;
+          else if (v != g.transparency) buf[row + i] = v;
         } else if (v == 1) {
           buf[row + i] = color;
         } else if (v != g.transparency) {
@@ -691,7 +698,7 @@
         if (str[i + 1] == 0x63) { col.v = str[i + 4] - 48 + 10 * (str[i + 3] - 48); i += 4; n -= 5; continue; }
         if (str[i + 1] == 0x6C) { i++; n -= 2; continue; }
       }
-      if (c != 10) x += this.font.drawChar(buf, clip, x, y, col.v, c, this.hardcoded);
+      if (c != 10) x += this.font.drawChar(buf, clip, x, y, col.v, c, this.hardcoded, this.smushColorMode);
       n--;
     }
   };
@@ -1186,6 +1193,13 @@
     bytes.push(0);
     i = 0;
     while (bytes[i] == 0x2F) i++;                    // FT's "/" prefixes
+    // The Curse of Monkey Island's start with their translation code,
+    // "/OPEN023/": ScummVM looks the code up in LANGUAGE.TAB and goes past
+    // it; the English text follows it here as it is
+    if (t.vm._game == "comi" && i > 0) {
+      while (bytes[i] && bytes[i] != 0x2F) i++;
+      if (bytes[i] == 0x2F) i++;
+    }
     while (bytes[i] == 0x5E) {                       // ^fNN, ^cNNN
       if (bytes[i + 1] == 0x66) { fontId = bytes[i + 3] - 48; i += 4; }
       else if (bytes[i + 1] == 0x63) { color = bytes[i + 4] - 48 + 10 * (bytes[i + 3] - 48); i += 5; }
@@ -1195,7 +1209,15 @@
     font = t.fonts && t.fonts[fontId];
     if (!font) return;
     r = new TextRenderer(font, t.vm._game == "ft" || (t.vm._game == "dig" && fontId != 0));
+    r.smushColorMode = t.vm._version >= 8;
     flags &= 7;
+    // CoMI queues its wrapped text with a default rectangle in place of the
+    // one in the movie (smush_player.cpp)
+    if ((flags & kStyleWordWrap) && t.vm._game == "comi") {
+      left = top = 10;
+      width = WIDTH - 20;
+      height = HEIGHT - 20;
+    }
     if (flags & kStyleWordWrap) {
       clip = {left: Math.max(0, left), top: Math.max(0, top),
               right: Math.min(left + width, WIDTH), bottom: Math.min(top + height, HEIGHT)};
