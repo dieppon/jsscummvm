@@ -61,7 +61,24 @@
   // feed.js has read whole before the game starts
   s.openBundleFile = function(name) {
     var src = ScummVM.source, bytes = src && src.bundles && src.bundles[String(name).toLowerCase()];
+    // The Curse of Monkey Island's are read when first wanted (feed.js)
+    if (!bytes && src && src.loadBundle) src.loadBundle(name);
     return bytes && s.DiMUSEByteFile ? new s.DiMUSEByteFile(bytes) : null;
+  };
+
+  // A bundle read after the game asked for it (The Curse of Monkey Island,
+  // feed.js loadBundle): the music the scripts chose meanwhile could not
+  // start, so its state and sequence are put again, now with the music there
+  s.bundleArrived = function(name) {
+    var im = this._imuseDigital, T = s.DiMUSETables, state, seq;
+    if (!im || !/^mus/i.test(name) || this._game != "comi") return;
+    // CoMI keeps the tables' rows, not the states' numbers
+    state = im._curMusicState; seq = im._curMusicSeq;
+    im._curMusicState = -1;
+    im._curMusicSeq = -1;
+    if (seq > 0) im.scriptSetSequence(T._comiSeqMusicTable[seq].soundId);
+    else im._curMusicSeq = 0;
+    im.scriptSetState(T._comiStateMusicTable[state > 0 ? state : 0].soundId);
   };
 
   // sound.cpp Sound::extractSyncsFromDiMUSEMarker: The Dig's speech marks

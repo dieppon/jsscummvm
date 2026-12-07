@@ -48,7 +48,9 @@
     // The Dig's music and voices are iMUSE bundles, read whole up front
     dig: {title: "The Dig", version: 7, files: /^dig$/, bundles: /\.bun$/i},
     // v8: the rooms on two discs, .LA1 and .LA2, both read
-    comi: {title: "The Curse of Monkey Island", version: 8, files: /^comi$/}
+    // its music and voices are too big to read whole first (some 700MB):
+    // each bundle is read when the game first asks for it (loadBundle)
+    comi: {title: "The Curse of Monkey Island", version: 8, files: /^comi$/, lazyBundles: /\.bun$/i}
   };
 
   // Names games go by besides ScummVM's, normalised as norm() leaves them
@@ -304,6 +306,32 @@
     return t.tracks[track];
   };
 
+  // An iMUSE bundle the game asks for (v8), read from the archive in the
+  // background; the game plays on without it meanwhile.
+  Source.prototype.loadBundle = function (name) {
+    var t = this, lower = String(name).toLowerCase(), m = /disk(\d)\.bun$/.exec(lower), k, disc;
+    t.bundles = t.bundles || {};
+    t.bundleLoading = t.bundleLoading || {};
+    if (!t.lazyBundles || !t.lazyBundles.test(lower) || t.bundles[lower] || t.bundleLoading[lower]) return;
+    // iMUSE asks for both discs' files, the other disc's first; only the
+    // disc the game is on is read, and its other bundles let go
+    disc = (ScummVM.engine && ScummVM.engine.scummVar && ScummVM.engine.scummVar("currentdisk")) || 1;
+    if (m && +m[1] != disc) return;
+    t.bundleLoading[lower] = true;
+    if (m) for (k in t.bundles) if (/disk(\d)\.bun$/.test(k) && !new RegExp("disk" + m[1] + "\\.bun$").test(k)) {
+      delete t.bundles[k];
+      delete t.bundleLoading[k];
+    }
+    t.readFile(lower).then(function (bytes) {
+      if (bytes) {
+        t.bundles[lower] = bytes;
+        if (ScummVM.engine && ScummVM.engine.bundleArrived) ScummVM.engine.bundleArrived(lower);
+      } else debug(1, "bundle: the archive has no " + name);
+    }, function (err) {
+      debug(1, "bundle " + name + ": " + err.message);
+    });
+  };
+
   // Any other file of the game's, by its name (in whichever folder), read
   // from the archive when it is wanted: v7's movies. Resolves to its bytes,
   // or null if the archive has no such file.
@@ -390,6 +418,7 @@
         // iMUSE Digital's bundles (The Dig): compressed in the archive too,
         // so read whole, one after the other; a game without them plays on
         // silent
+        source.lazyBundles = support.lazyBundles || null;
         var entries = support.bundles ? archive.entries.filter(function (e) {
           return !junk(e.name) && support.bundles.test(base(e.name));
         }) : [];
