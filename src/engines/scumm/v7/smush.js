@@ -791,8 +791,11 @@
 
   // the movie fonts, by number (smush_player.cpp getFont)
   function fontFiles(game) {
+    // (The Curse of Monkey Island has a fifth, the titles' "Deep in the
+    // Caribbean")
     return game == "ft" ? ["scummfnt.nut", "techfnt.nut", "titlfnt.nut", "specfnt.nut"]
-                        : ["font0.nut", "font1.nut", "font2.nut", "font3.nut"];
+         : game == "comi" ? ["font0.nut", "font1.nut", "font2.nut", "font3.nut", "font4.nut"]
+         : ["font0.nut", "font1.nut", "font2.nut", "font3.nut"];
   }
 
   // --- the player ---------------------------------------------------------
