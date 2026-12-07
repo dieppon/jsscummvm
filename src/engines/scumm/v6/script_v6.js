@@ -1145,7 +1145,8 @@
     },
     doSentence: function() {
       var objectB = s.pop(), objectA, verb;
-      s.pop();   // dummy (always 0 or 130 in Sam & Max)
+      // dummy (always 0 or 130 in Sam & Max); v8 has none
+      if (s._version < 8) s.pop();
       objectA = s.pop();
       verb = s.pop();
       s.doSentence(verb, objectA, objectB);

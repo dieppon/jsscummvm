@@ -65,6 +65,8 @@
     readSNumber: function(numBytes, bigEnd){
         var val = this.readNumber(numBytes, bigEnd),
             numBits = numBytes * 8;
+        // four bytes come back from the shifts already signed
+        if(numBytes == 4) return val | 0;
         if(val >> (numBits - 1)){ val -= Math.pow(2, numBits); }
         return val;
     },
@@ -86,8 +88,9 @@
     readUI24: function(bigEnd){
         return this.readNumber(3, bigEnd);
     },
+    // unsigned: the shifts leave four bytes signed
     readUI32: function(bigEnd){
-        return this.readNumber(4, bigEnd);
+        return this.readNumber(4, bigEnd) >>> 0;
     },
     readString: function(numChars){
       var t = this,

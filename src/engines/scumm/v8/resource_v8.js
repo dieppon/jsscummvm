@@ -357,7 +357,7 @@
           };
           slot = boxd.readUI32();
           scale = boxd.readUI32();
-          boxd.readUI32(); boxd.readUI32();
+          boxd.readUI32();                   // 52 bytes a box (SIZEOF_BOX_V8)
           t._boxes[i].scale = slot ? 0x8000 | (slot - 1) : scale;
         }
       }

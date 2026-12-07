@@ -193,6 +193,20 @@
       ptr = t.getOBIMFromObjectData(t._objs[idx]);
       if (!ptr) { error("BlastObject object " + eo.number + " image not found"); return; }
       img = t.getObjectImage(ptr, eo.image);
+      if (t._version == 8) {
+        // v8: the image is the BOMP; past its header, a 32-bit width and
+        // height, then the lines
+        if (!img) { error("object " + eo.number + " is not a blast object"); return; }
+        bomp = img.newAbsoluteStream(8);
+        at = bomp.offset;
+        bd = {src: bomp, pos: at + 8, x: eo.left, y: eo.top,
+              srcwidth: bomp.newAbsoluteStream(at).readUI32(),
+              srcheight: bomp.newAbsoluteStream(at + 4).readUI32(),
+              scale_x: eo.scaleX & 0xFF, scale_y: eo.scaleY & 0xFF};
+        bd.shadowMode = (bd.scale_x != 255 || bd.scale_y != 255) ? 0 : eo.mode;
+        t.drawBomp(bd);
+        return;
+      }
       // Sam & Max's older blast objects have one image only
       if (!img) img = t.getObjectImage(t.getOBIMFromObjectData(t._objs[idx]), 1);
       bomp = img && t.findResourceData(MKID_BE("BOMP"), img);

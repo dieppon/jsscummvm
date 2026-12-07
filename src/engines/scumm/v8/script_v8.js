@@ -1092,6 +1092,8 @@
     // out at v6's 141-143; v8's own numbers are used here instead.
     saveRestoreVerbs: function() {
       var c = s.pop(), b = s.pop(), a = s.pop(), subOp = s.fetchScriptByte(), slot, slot2;
+      // script_v6.cpp: v8's scripts number these 141-143
+      subOp = (subOp - 141) + 0xB4;
       switch (subOp) {
         case SO_SAVE_VERBS:
           for (; a <= b; a++) {
