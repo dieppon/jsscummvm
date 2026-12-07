@@ -318,6 +318,7 @@
     try { disc = ScummVM.engine._vars ? ScummVM.engine.scummVar("currentdisk") || 1 : 1; } catch (e) { disc = 1; }
     if (m && +m[1] != disc) return;
     t.bundleLoading[lower] = true;
+    log("Reading " + lower.toUpperCase() + " (music and voices) in the background...");
     if (m) for (k in t.bundles) if (/disk(\d)\.bun$/.test(k) && !new RegExp("disk" + m[1] + "\\.bun$").test(k)) {
       delete t.bundles[k];
       delete t.bundleLoading[k];
@@ -325,10 +326,12 @@
     t.readFile(lower).then(function (bytes) {
       if (bytes) {
         t.bundles[lower] = bytes;
+        log(lower.toUpperCase() + " read (" + Math.round(bytes.length / 1048576) + " MB)");
         if (ScummVM.engine && ScummVM.engine.bundleArrived) ScummVM.engine.bundleArrived(lower);
-      } else debug(1, "bundle: the archive has no " + name);
+      } else log("The archive has no " + lower.toUpperCase() + ": no music or voices from it");
     }, function (err) {
-      debug(1, "bundle " + name + ": " + err.message);
+      delete t.bundleLoading[lower];
+      log("Could not read " + lower.toUpperCase() + ": " + err.message);
     });
   };
 
