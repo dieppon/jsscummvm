@@ -246,7 +246,7 @@ function assert(condition) {
   // reload is the light's to say
   function updateSoundControls() {
     var on = !ScummVM.muted;
-    if (desk) desk.classList.toggle("is-sound-off", !!ScummVM.muted);
+    if (desk) desk.classList.toggle("is-sound-on", !ScummVM.muted);
     soundControls.forEach(function(el) {
       if (!el) return;
       el.setAttribute("aria-pressed", on ? "true" : "false");
