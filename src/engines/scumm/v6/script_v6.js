@@ -397,7 +397,9 @@
     roomptr = t.getResourceAddress("room", room);
     if (!roomptr) return null;
     sp = roomptr.newAbsoluteStream(8);
-    while (sp.findNext(MKID_BE('OBCD'))) {
+    // v8 keeps the code apart (RMSC); the size is in its IMHD anyway
+    if (t._version == 8) w = 0;
+    else while (sp.findNext(MKID_BE('OBCD'))) {
       cdhd = t.findResourceData(MKID_BE('CDHD'), sp.newRelativeStream(-8));
       if (t.readHeaderObjId(cdhd) == object) {
         if (t._version >= 7) { w = 0; break; }   // the size is in v7's IMHD
@@ -411,7 +413,11 @@
     while (sp.findNext(MKID_BE('OBIM'))) {
       if (t.getObjectIdFromOBIM(sp) == object) { obim = sp.newRelativeStream(-8); break; }
     }
-    if (obim && t._version >= 7) {
+    if (obim && t._version == 8) {
+      // v8's IMHD: name, two unknowns, version, image count, x, y, width, height
+      cdhd = t.findResourceData(MKID_BE('IMHD'), obim);
+      cdhd.seek(56); w = cdhd.readUI32(); h = cdhd.readUI32();
+    } else if (obim && t._version >= 7) {
       // v7's IMHD: version, id, image count, x, y, width, height
       cdhd = t.findResourceData(MKID_BE('IMHD'), obim);
       cdhd.seek(12); w = cdhd.readUI16(); h = cdhd.readUI16();
@@ -431,7 +437,11 @@
     fo = t.findObjectImageInRoom(img, room);
     if (!fo) { debug(0, "setCursorFromImg: object " + img + " not found in room " + room); return; }
     imhd = t.findResourceData(MKID_BE('IMHD'), fo.obim);
-    if (imhd) {
+    if (imhd && t._version == 8) {
+      // v8's are 32-bit, 72 bytes in
+      imhd.seek(72);
+      t.setCursorHotspot(imhd.readSI32(), imhd.readSI32());
+    } else if (imhd) {
       // ImageHeader.old: the hotspots follow 18 bytes in; v7's 22
       imhd.seek(t._version >= 7 ? 22 : 18);
       t.setCursorHotspot(imhd.readSI16(), imhd.readSI16());
@@ -439,14 +449,17 @@
     w = (fo.w >> 3) * 8;
     h = (fo.h >> 3) * 8;
     data = t.getObjectImage(fo.obim, imgindex);
-    bomp = data && t.findResourceData(MKID_BE('BOMP'), data);
+    // v8: the image is the BOMP, its data 16 bytes in (cursor.cpp
+    // useBompCursor); before, a BOMP inside it, 18 in
+    if (t._version == 8) bomp = data && data.newAbsoluteStream(0).readUI32(true) == MKID_BE('BOMP') ? data.newAbsoluteStream(8) : null;
+    else bomp = data && t.findResourceData(MKID_BE('BOMP'), data);
     if (!bomp || !w || !h) {
       debug(0, "setCursorFromImg(" + img + ", " + room + ", " + imgindex + "): not a BOMP image");
       return;
     }
     // useBompCursor: past the BOMP's own 10-byte header, a line at a time
     t._grabbedCursor = new Uint8Array(w * h);
-    pos = bomp.offset + 10;
+    pos = bomp.offset + (t._version == 8 ? 8 : 10);
     line = new Uint8Array(w + 8);
     for (y = 0; y < h; y++) {
       t.bompDecodeLine(line, bomp, pos + 2, w);

@@ -65,7 +65,10 @@
 
     t.drawBitmap = function(src, vs, x, y, width, height, stripnr, numstrip, flag) {
       var vm = t.engine, dst, limit, numstrip, sx, frontBuf, transpStrip, offset, k;
-      var smap_ptr = vm.findResource(_system.MKID_BE("SMAP"), src), tmsk_ptr = vm.findResource(_system.MKID_BE("TMSK"), src), numzbuf = 0, zplane_list = [];
+      var v8 = vm._version == 8, numzbuf = 0, zplane_list = [],
+          // v8: the image given is the SMAP itself
+          smap_ptr = v8 ? src : vm.findResource(_system.MKID_BE("SMAP"), src),
+          tmsk_ptr = v8 ? null : vm.findResource(_system.MKID_BE("TMSK"), src);
 
       zplane_list = t.getZPlanes(src, false);
       numzbuf = zplane_list.length;
@@ -96,6 +99,8 @@
           dst = vs.pixels.newRelativeStream(offset);
         }
         transpStrip = t.drawStrip(dst, vs, x, y, width, height, stripnr, smap_ptr);
+        // gfx.cpp: CoMI goes by the object's flag alone
+        if(v8) transpStrip = true;
 
         if(vs.number == 0) {
           dst = vs.backBuf.newRelativeStream(offset);
@@ -148,6 +153,14 @@
       curStrip = stripnr;
       smap.readUI32(true);
       smapLen = smap.readUI32(true);
+      if(t.engine._version == 8) {
+        // v8: the strips' offsets are in BSTR > WRAP > OFFS, 24 bytes in,
+        // and count from that OFFS
+        if(stripnr * 4 + 8 < smapLen)
+          offset = smap.seek(24 + stripnr * 4 + 8, true).readUI32();
+        smap.offset = 24 + offset;
+        return t.decompressBitmap(dst, vs.pitch, smap, height);
+      }
       if(stripnr * 4 + 8 < smapLen)
         offset = smap.seek(stripnr * 4 + 8, true).readUI32();
       smap.offset = offset;
@@ -167,7 +180,8 @@
         // Sam & Max's inventory box and speech icons: the object's one mask
         // goes into every z-plane, so it covers every actor
         if(!zplane_list[1]) return;
-        offs = zplane_list[1].newRelativeStream(stripnr * 2 + 8).readUI16();
+        offs = t.engine._version == 8 ? zplane_list[1].newRelativeStream(stripnr * 4 + 8).readUI32()
+                                      : zplane_list[1].newRelativeStream(stripnr * 2 + 8).readUI16();
         for(i = 0; i < numzbuf; i++) {
           z_plane_ptr = zplane_list[1].newRelativeStream(offs);
           mask_ptr = t.getMaskBuffer(x, y, i);
@@ -183,8 +197,14 @@
           if(!zplane_list[i])
             continue;
 
-          zplane = zplane_list[i].newRelativeStream(stripnr * 2 + 8);
-          offs = zplane.readUI16();
+          // v8's offsets are 32-bit
+          if(t.engine._version == 8) {
+            zplane = zplane_list[i].newRelativeStream(stripnr * 4 + 8);
+            offs = zplane.readUI32();
+          } else {
+            zplane = zplane_list[i].newRelativeStream(stripnr * 2 + 8);
+            offs = zplane.readUI16();
+          }
 
           mask_ptr = t.getMaskBuffer(x, y, i);
 
@@ -542,7 +562,20 @@
     };
 
     t.getZPlanes = function(ptr, bmapImage) {
-      var numzbuf, i, vm = t.engine, zplane_list = [];
+      var numzbuf, i, vm = t.engine, zplane_list = [], zpln, base;
+      if(vm._version == 8) {
+        // gfx.cpp getZPlanes, v8: after the BSTR comes a ZPLN, whose
+        // WRAP > OFFS points at each plane's ZSTR > WRAP > OFFS
+        zplane_list[0] = ptr;
+        if(t.zBufferDisabled) return [];
+        base = ptr.newRelativeStream(-ptr.offset);
+        zpln = 24 + base.seek(12, true).readUI32(true);
+        for(i = 1; i < t.numZBuffer; i++) {
+          if(zpln + 8 + i * 4 > base.length) break;
+          zplane_list[i] = base.newAbsoluteStream(zpln + base.seek(zpln + 4 + i * 4, true).readUI32() + 16);
+        }
+        return zplane_list;
+      }
       if(bmapImage)
         zplane_list[0] = vm.findResource(MKID_BE("BMAP"), ptr);
       else
