@@ -100,7 +100,10 @@
   s.defineVersion("8", {
     // the fonts first, then the game
     go: function() {
-      var t = this, base = t._baseMethods.go, names = [], i;
+      var t = this, base = t._baseMethods.go, names = [], i, src = ScummVM.source;
+      // the first disc's music and voices start being read now, so the
+      // first lines are not spoken before they are there
+      if (src && src.loadBundle) ["musdisk1.bun", "voxdisk1.bun"].forEach(function(n) { src.loadBundle(n); });
       for (i = 0; i < NUM_FONTS; i++) names.push("font" + i + ".nut");
       Promise.all(names.map(function(n) { return t.fetchSmushFile(n); })).then(function(data) {
         t._nutFonts = data.map(function(d) { return d ? new s.NutFont(d) : null; });

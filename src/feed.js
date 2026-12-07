@@ -315,7 +315,7 @@
     if (!t.lazyBundles || !t.lazyBundles.test(lower) || t.bundles[lower] || t.bundleLoading[lower]) return;
     // iMUSE asks for both discs' files, the other disc's first; only the
     // disc the game is on is read, and its other bundles let go
-    disc = (ScummVM.engine && ScummVM.engine.scummVar && ScummVM.engine.scummVar("currentdisk")) || 1;
+    try { disc = ScummVM.engine._vars ? ScummVM.engine.scummVar("currentdisk") || 1 : 1; } catch (e) { disc = 1; }
     if (m && +m[1] != disc) return;
     t.bundleLoading[lower] = true;
     if (m) for (k in t.bundles) if (/disk(\d)\.bun$/.test(k) && !new RegExp("disk" + m[1] + "\\.bun$").test(k)) {

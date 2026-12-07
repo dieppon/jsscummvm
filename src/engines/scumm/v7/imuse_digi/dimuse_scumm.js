@@ -70,8 +70,14 @@
   // feed.js loadBundle): the music the scripts chose meanwhile could not
   // start, so its state and sequence are put again, now with the music there
   s.bundleArrived = function(name) {
-    var im = this._imuseDigital, T = s.DiMUSETables, state, seq;
+    var t = this, im = this._imuseDigital, T = s.DiMUSETables, state, seq;
     if (!im || !/^mus/i.test(name) || this._game != "comi") return;
+    // not while a movie plays: putting the state again would stop the
+    // movie's own music; once it is over
+    if (this._smushActive) {
+      window.setTimeout(function() { t.bundleArrived(name); }, 500);
+      return;
+    }
     // CoMI keeps the tables' rows, not the states' numbers
     state = im._curMusicState; seq = im._curMusicSeq;
     im._curMusicState = -1;
