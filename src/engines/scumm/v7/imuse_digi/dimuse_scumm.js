@@ -105,7 +105,25 @@
   var FULL_STATE = 2;
   if (s.IMuseDigital) {
     s.IMuseDigital.prototype.saveState = function() {
-      var ser = {saving: true, data: {format: FULL_STATE}};
+      var ser = {saving: true, data: {format: FULL_STATE}}, T = s.DiMUSETables, D = s.DiMUSE;
+      // The Curse of Monkey Island: the music's state and sequence and the
+      // sound effects playing, started afresh on loading (the simpler
+      // restore below) -- put back whole, its streams would not feed the
+      // speech that comes after
+      if (this._vm._game == "comi") {
+        return {
+          attributes: Array.prototype.slice.call(this._attributes),
+          radio: this._radioChatterSFX, nextSeq: this._nextSeqToPlay,
+          state: this._curMusicState > 0 ? T._comiStateMusicTable[this._curMusicState].soundId : 0,
+          seq: this._curMusicSeq > 0 ? T._comiSeqMusicTable[this._curMusicSeq].soundId : 0,
+          cue: this._curMusicCue,
+          sfx: (this._tracks || []).filter(function(t) {
+            return t && t.soundId && t.soundId < 1000;
+          }).map(function(t) {
+            return {soundId: t.soundId, priority: t.priority, group: t.group, vol: t.vol, pan: t.pan};
+          })
+        };
+      }
       this.diMUSESaveLoad(ser);
       return ser.data;
     };
@@ -117,6 +135,10 @@
       if (!st) return;
       if (st.format == FULL_STATE) {
         this.diMUSESaveLoad({saving: false, data: st});
+        // a line that was being spoken when the game was saved cannot be
+        // picked up again (its voice file is not open): it goes, and its
+        // text ends on its own time
+        this.diMUSEStopSound(D.kTalkSoundID);
         return;
       }
       // a save from before: like ScummVM's loader for its older saves, the

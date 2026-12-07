@@ -227,8 +227,8 @@
 
   function slotKey(game, n) { return "jsscummvm." + game + ".save." + n; }
 
-  s.saveToSlot = function(n, name) {
-    var t = this, data = {name: name, date: Date.now(), room: t._currentRoom, state: t.saveState()};
+  s.saveToSlot = function(n, name, state) {
+    var t = this, data = {name: name, date: Date.now(), room: t._currentRoom, state: state || t.saveState()};
     try {
       window.localStorage.setItem(slotKey(t._game, n), JSON.stringify(data));
       return true;
@@ -243,6 +243,15 @@
     try { raw = window.localStorage.getItem(slotKey(t._game, n)); } catch (e) { raw = null; }
     if (!raw) return false;
     return t.loadState(JSON.parse(raw).state);
+  };
+
+  // A slot's name, date and room, or null when it is empty
+  s.slotInfo = function(n) {
+    var raw, d;
+    try { raw = window.localStorage.getItem(slotKey(this._game, n)); } catch (e) { raw = null; }
+    if (!raw) return null;
+    try { d = JSON.parse(raw); } catch (e) { return null; }
+    return {name: d.name, date: d.date, room: d.room};
   };
 
   // What is in each slot, for the menu

@@ -111,10 +111,29 @@
 
   // ScummVM's save/load happens at the end of the frame
   // (scummLoop_handleSaveLoad), which this port does not have yet
-  function saveLoadNotYet(who) {
-    // not yet: scummLoop_handleSaveLoad
-    debug(1, who + ": save/load flag " + s._saveLoadFlag + " slot " + s._saveLoadSlot + " not supported");
-    s._saveLoadFlag = 0;
+  // scumm.cpp scummLoop_handleSaveLoad: what the scripts asked for is done
+  // once the frame is over. The game's own save screen saves the game as
+  // it was when the screen opened (a "temporary" save, kept here in
+  // memory), and writes that to a slot when a name is given; loading puts a
+  // slot back, or the temporary save when the screen is left.
+  function handleSaveLoad() {
+    window.setTimeout(function() {
+      var flag = s._saveLoadFlag, slot = s._saveLoadSlot, temp = s._saveTemporaryState, ok;
+      s._saveLoadFlag = 0;
+      if (!flag) return;
+      // v8: 0 before either, 1 once a game is loaded -- the main menu's
+      // script saves, then looks: 1 means it is back from a load
+      s.scummVar("game_loaded", 0);
+      if (flag == 1) {
+        if (temp) s._heapSave = s.saveState();
+        else s.saveToSlot(slot, "Saved game");
+      } else if (flag == 2) {
+        ok = temp ? (s._heapSave ? s.loadState(s._heapSave) : false) : s.loadFromSlot(slot);
+        // a loaded game is told so: v8's scripts look for 1
+        if (ok) s.scummVar("game_loaded", 1);
+        else debug(1, "o8: nothing to load from " + (temp ? "the temporary save" : "slot " + slot));
+      }
+    }, 0);
   }
 
   // palette.cpp HSL2RGBHelper
@@ -582,7 +601,7 @@
           s._saveTemporaryState = true;
           s._saveLoadSlot = 1;
           s._saveLoadFlag = 1;
-          saveLoadNotYet("o8_roomOps: SO_ROOM_SAVE_GAME");
+          handleSaveLoad();
           break;
         case SO_ROOM_LOAD_GAME:
           s._saveSound = s.pop();
@@ -591,7 +610,7 @@
             s._saveLoadSlot = 1;
             s._saveLoadFlag = 2;
           }
-          saveLoadNotYet("o8_roomOps: SO_ROOM_LOAD_GAME");
+          handleSaveLoad();
           break;
         case SO_ROOM_SATURATION:
           e = s.pop(); d = s.pop(); c = s.pop(); b = s.pop(); a = s.pop();
@@ -873,21 +892,28 @@
         case 24:   // clearTextQueue
           s.removeBlastTexts();
           break;
-        case 25:   // saveGameReadName
-          // not yet: the name of save slot args[1] into string args[2]
-          // (ScummVM's getSavegameName, for the original save/load screen)
-          debug(1, "o8_kernelSetFunctions: saveGameReadName(" + args[1] + ", " + args[2] + ") not supported");
+        case 25:   // saveGameReadName: the name of save slot args[1] into
+                   // string array args[2], if the slot holds a game
+          (function() {
+            var info = s.slotInfo(args[1]), name, data, i;
+            if (!info) return;
+            name = String(info.name || "");
+            // ScummVM makes string resource args[2] afresh: an array by its id
+            data = new Uint8Array(name.length + 2);
+            s._arrays[args[2]] = {type: kStringArray, dim1: name.length + 2, dim2: 1, data: data};
+            for (i = 0; i < name.length; i++) data[i] = name.charCodeAt(i) & 0xFF;
+            data[name.length] = 0;
+          })();
           break;
-        case 26:   // saveGameWrite
-          // not yet: ScummVM writes the heap save (copyHeapSaveGameToFile)
-          // only with its original GUI
-          debug(1, "o8_kernelSetFunctions: saveGame(" + args[1] + ", " + s.getStringFromArray(args[2]) + ") not supported");
+        case 26:   // saveGameWrite: the game as it was when the save screen
+                   // opened, to slot args[1] under the name in args[2]
+          s.saveToSlot(args[1], s.getStringFromArray(args[2]) || "Saved game", s._heapSave || null);
           break;
         case 27:   // saveGameRead
           s._saveLoadSlot = args[1];
           s._saveLoadFlag = 2;
           s._saveTemporaryState = false;
-          saveLoadNotYet("o8_kernelSetFunctions: saveGameRead");
+          handleSaveLoad();
           break;
         case 28:   // stampShotEnqueue
           // not yet: the save screen's thumbnails (stampShotEnqueue)
@@ -1359,4 +1385,24 @@
       if (typeof s._opcodeTables[8][k] != "function")
         error("script_v8: opcode 0x" + (+k).toString(16) + " has no function");
   })();
+
+  // input.cpp ScummEngine_v8::processKeyboard: the key the game set with
+  // kernel function 29 (F1) runs its main menu, the original save, load and
+  // options screen -- not during a movie. (F5 stays the port's own menu.)
+  s.defineVersion("8", {
+    processKeyboard: function(key) {
+      var t = this;
+      if (key.code == "F1" && t._keyScriptNo && t._keyScriptKey == 315) {
+        if (!t._smushActive) t.runScript(t._keyScriptNo, 0, 0, 0);
+        return;
+      }
+      // Enter and Tab reach the scripts as keys -- the save screen takes a
+      // name and Enter -- not as the clicks the older games make of them
+      if (key.ascii == 13 || key.ascii == 9) {
+        t._mouseAndKeyboardStat = key.ascii;
+        return;
+      }
+      t._baseMethods.processKeyboard.call(t, key);
+    }
+  });
 }());
