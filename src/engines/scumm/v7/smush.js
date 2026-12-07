@@ -15,6 +15,8 @@
 
   var s = ScummVM.engines.SCUMM;
 
+  // the game's screen: 320x200 before v8, 640x480 in The Curse of Monkey
+  // Island (set as each movie starts, from the engine)
   var WIDTH = 320, HEIGHT = 200;
 
   function tag(b, p) {
@@ -833,6 +835,11 @@
   // read as the first seek. done() once it has ended.
   SmushPlayer.prototype.play = function(name, speed, offset, startFrame, done) {
     var t = this;
+    if (WIDTH != t.vm._screenWidth || HEIGHT != t.vm._screenHeight || t.dst.length != WIDTH * HEIGHT) {
+      WIDTH = t.vm._screenWidth;
+      HEIGHT = t.vm._screenHeight;
+      t.dst = new Uint8Array(WIDTH * HEIGHT);
+    }
     t.name = name;
     // init(): no IACT audio block seen yet
     t._iactTable = [0, 0, 0, 0];

@@ -241,7 +241,7 @@
   // copied out of another room into a FLOB of its own, and added to this
   // room's objects
   s.loadFlObject = function(object, room) {
-    var t = this, roomptr, sp, obcdAbs = -1, obimAbs = -1, obcdSize, obimSize, flobSize,
+    var t = this, roomptr, codeptr, sp, obcdAbs = -1, obimAbs = -1, obcdSize, obimSize, flobSize,
         objslot, slot, od, hdr, buf, flob, i, enc;
 
     if (t.getObjectIndex(object) != -1) return;
@@ -249,8 +249,10 @@
     t.ensureResourceLoaded("room", room);
     roomptr = t.getResourceAddress("room", room);
     if (!roomptr) { error("loadFlObject: failed getting room " + room); return; }
+    // the objects' code: in v8, the room's RMSC
+    codeptr = t.getRoomScriptsAddress(room);
 
-    sp = roomptr.newAbsoluteStream(8);
+    sp = codeptr.newAbsoluteStream(8);
     while (sp.findNext(MKID_BE('OBCD'))) {
       if (t.readHeaderObjId(t.findResourceData(MKID_BE('CDHD'), sp.newRelativeStream(-8))) == object) {
         obcdAbs = sp.offset - 8;
@@ -273,7 +275,7 @@
     if (objslot == -1) { error("loadFlObject: Local Object Table overflow"); return; }
     od = t._objs[objslot];
 
-    obcdSize = roomptr.newAbsoluteStream(obcdAbs + 4).readUI32(true);
+    obcdSize = codeptr.newAbsoluteStream(obcdAbs + 4).readUI32(true);
     obimSize = roomptr.newAbsoluteStream(obimAbs + 4).readUI32(true);
     od.OBCDoffset = 8;
     od.OBIMoffset = obcdSize + 8;
@@ -289,7 +291,7 @@
     buf = "";
     for (i = 0; i < 4; i++) buf += String.fromCharCode(hdr.charCodeAt(i) ^ enc);
     for (i = 3; i >= 0; i--) buf += String.fromCharCode(((flobSize >>> (i * 8)) & 0xFF) ^ enc);
-    buf += roomptr.buffer.substr(obcdAbs, obcdSize) + roomptr.buffer.substr(obimAbs, obimSize);
+    buf += codeptr.buffer.substr(obcdAbs, obcdSize) + roomptr.buffer.substr(obimAbs, obimSize);
     flob = new ScummVM.Stream(buf, roomptr.filename || "flobject");
     flob.length = buf.length;
     flob.encByte = enc;

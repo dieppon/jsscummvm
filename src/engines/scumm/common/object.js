@@ -217,7 +217,8 @@
       loc = t.getOBCDAddress(obj);
       if (loc) { src = loc.res; abs = loc.abs; }
     } else {
-      roomptr = t.getResourceAddress("room", room);
+      // the room's code: in v8, its RMSC
+      roomptr = t.getRoomScriptsAddress(room);
       if (roomptr) {
         searchptr = roomptr.newAbsoluteStream(8);
         while (searchptr.findNext(MKID_BE('OBCD'))) {
