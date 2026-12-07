@@ -236,7 +236,10 @@ function assert(condition) {
   // light is red while the sound is off.
   var desk = document.querySelector(".desk"),
       soundControls = [document.getElementById("speaker-knob"), document.getElementById("sound-switch")],
-      activated = false, watched = null;
+      activated = false, watched = null,
+      // whether the sound was on but held back when the button went down
+      // (the press itself lets it play, so by the click it no longer is)
+      heldAtPress = false;
 
   // The controls show the choice -- sound on or off -- which the session
   // keeps (sound.js); that the browser is still holding it back after a
@@ -247,15 +250,23 @@ function assert(condition) {
     soundControls.forEach(function(el) {
       if (!el) return;
       el.setAttribute("aria-pressed", on ? "true" : "false");
-      el.title = on ? "Sound on: click to mute the game" : "Sound off: click to turn it on";
+      el.title = !on ? "Sound off: click to turn it on"
+        : desk && desk.classList.contains("is-muted") ? "Sound on, held back by the browser: click to hear it"
+        : "Sound on: click to mute the game";
     });
   }
 
   soundControls.forEach(function(el) {
     if (!el) return;
     el.addEventListener("click", function(e) {
-      if (ScummVM.setMuted) ScummVM.setMuted(!ScummVM.muted);
+      // On, but held back by the browser since the page was reloaded (the
+      // light red): this click is what lets the sound play, so it starts
+      // it rather than switching it off
+      var held = heldAtPress;
+      heldAtPress = false;
+      if (!held && ScummVM.setMuted) ScummVM.setMuted(!ScummVM.muted);
       updateSoundControls();
+      window.setTimeout(updateSpeakerLight, 200);
       // after a mouse click, give the keyboard back to the game
       if (e.detail) el.blur();
     });
@@ -286,6 +297,7 @@ function assert(condition) {
 
   ["mousedown", "keydown", "touchstart"].forEach(function(type) {
     window.addEventListener(type, function() {
+      heldAtPress = !ScummVM.muted && !!desk && desk.classList.contains("is-muted");
       activated = true;
       updateSpeakerLight();
       // the AudioContext resumes asynchronously; statechange covers it once
