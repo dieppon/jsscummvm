@@ -89,6 +89,15 @@
   // reloads for the rest of the session (sessionStorage).
   var MUTE_KEY = "jsscummvm.muted";
   try { ScummVM.muted = window.sessionStorage.getItem(MUTE_KEY) != "0"; } catch (e) { ScummVM.muted = true; }
+  // A page just loaded, which the browser will not let play sound until it
+  // is clicked: it starts with the sound off -- the knob down and the light
+  // red -- and turning the knob is the click that lets it play. (Not kept:
+  // the choice saved is still the player's.)
+  (function() {
+    var ua = navigator.userActivation, allowed = navigator.getAutoplayPolicy &&
+      navigator.getAutoplayPolicy("audiocontext") == "allowed";
+    if (ua && !ua.hasBeenActive && !allowed) ScummVM.muted = true;
+  })();
 
   ScummVM.setMuted = function(muted) {
     var cd = s._cdAudio;
