@@ -544,8 +544,20 @@
       if (!ptr) { debug(0, "getObjectXYPos: Can't find object " + object); return null; }
       imhd = t.findResourceData(MKID_BE('IMHD'), ptr);
       if (!imhd) return null;
-      // ImageHeader.old: 18 bytes, then 15 hotspots of int16 x, y
-      imhd.seek(18 + state * 4);
+      if (t._version == 8) {
+        // ImageHeader.v8: the hotspots are int32 x, y, 72 bytes in (68 in
+        // the demo's version 800, which has no flags field)
+        // (seek moves on from where the stream is: the version is 40 in)
+        imhd.seek(40);
+        imhd.seek((imhd.readUI32() == 800 ? 68 : 72) - 44 + state * 8);
+        pos = _system.Point(od.x_pos + imhd.readSI32(), od.y_pos + imhd.readSI32());
+        // fromSimpleDir(1, ...): the object keeps one of 8 directions
+        pos.dir = od.actordir * 45;
+        return pos;
+      }
+      // ImageHeader.old: 18 bytes, then 15 hotspots of int16 x, y; v7's
+      // header is 22 bytes
+      imhd.seek((t._version >= 7 ? 22 : 18) + state * 4);
       pos = _system.Point(od.x_pos + imhd.readSI16(), od.y_pos + imhd.readSI16());
       pos.dir = _system.oldDirToNewDir(od.actordir & 3);
       return pos;
