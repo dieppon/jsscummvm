@@ -278,6 +278,21 @@
     var unsigned = !!(flags & D.FLAG_UNSIGNED), le = !!(flags & D.FLAG_LITTLE_ENDIAN);
     var chans = stereo ? 2 : 1, bps = bits16 ? 2 : 1, frames = (size / (bps * chans)) | 0;
     if (frames <= 0) return;
+    // a context the browser has not let start yet plays nothing, and its
+    // buffers would never end: the sound would never finish, and a line of
+    // speech would hold the game up for ever. Until it runs, each buffer
+    // takes its own length in silence, as it would on a muted machine.
+    if (ctx.state != "running") {
+      var now = Date.now() / 1000, tok = {stop: function() { window.clearTimeout(tok.timer); }};
+      if (!(t.silentNext > now)) t.silentNext = now;
+      t.silentNext += frames / t.rate;
+      tok.timer = window.setTimeout(function() {
+        var k = t.pending.indexOf(tok);
+        if (k >= 0) t.pending.splice(k, 1);
+      }, (t.silentNext - now) * 1000);
+      t.pending.push(tok);
+      return;
+    }
     var buf = ctx.createBuffer(chans, frames, t.rate), c, i, o, v;
     for (c = 0; c < chans; c++) {
       var ch = buf.getChannelData(c);
@@ -320,6 +335,7 @@
     this.pending.forEach(function(src) { try { src.stop(); } catch (e) {} });
     this.pending = [];
     this.nextTime = 0;
+    this.silentNext = 0;
   };
 
   // Audio::makeQueuingAudioStream
