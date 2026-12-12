@@ -294,6 +294,18 @@
         t.drawRight = bcr.draw_right + xs - (xs & 7);
       }
     };
+    // actor.cpp Actor::actorHitTest: the costume decoded without drawing, to
+    // see whether it has a pixel at x, y (CoMI's verb coin, the sea fights)
+    t.actorHitTest = function(x, y) {
+      var bcr = s.costumeRenderer;
+      bcr.actorHitX = x;
+      bcr.actorHitY = y;
+      bcr.actorHitMode = true;
+      bcr.actorHitResult = false;
+      try { t.drawActorCostume(true); }
+      finally { bcr.actorHitMode = false; }
+      return bcr.actorHitResult;
+    };
     t.setupActorScale = function() {
       if(t.ignoreBoxes) return;
       // Sam & Max: on some boxes the scripts set the scale themselves (the
@@ -1410,6 +1422,10 @@
       if(rect.left >= t.out.w || rect.right <= 0) {
         return 0;
       }
+      // akos.cpp markAsDirty: a hit test decodes only the cel the point is in
+      if(t.actorHitMode && (t.actorHitX < rect.left || t.actorHitX >= rect.right ||
+                            t.actorHitY < rect.top || t.actorHitY >= rect.bottom))
+        return 0;
 
       codec.replen = 0;
       if(t.mirror) {
@@ -1533,7 +1549,14 @@
               masked = (y < 0 || y >= t.out.h) || (codec.x < 0 || codec.x >= t.out.w) || (codec.mask_ptr && (maskval & maskbit));
               if(codec.mask_ptr && (maskval & maskbit))
                 ; //log("masked in mask");
-              if(color && !masked) {
+              if(t.actorHitMode) {
+                // Actor::actorHitTest: is there a pixel of the actor here
+                // (base-costume.cpp byleRLEDecode); nothing is drawn
+                if(color && y == t.actorHitY && codec.x == t.actorHitX) {
+                  t.actorHitResult = true;
+                  return;
+                }
+              } else if(color && !masked) {
                 // base-costume.cpp: colour 13 (or every colour, in shadow
                 // mode 0x20) darkens what is underneath through the room's
                 // shadow table

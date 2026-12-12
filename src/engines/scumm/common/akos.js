@@ -650,6 +650,8 @@
     function paintCelCDATRLE(xMoveCur, yMoveCur) {
       var x0, y0, w = t.width, h = t.height, line = new Uint8Array(w + 8), src = t.srcptr,
           pos = src.offset, y, x, i, c, sx, row, ow = t.out.w, oh = t.out.h;
+      // (ScummVM has no hit test for these cels either)
+      if (t.actorHitMode) return 0;
       if (!t.mirror) x0 = (t.actorX - xMoveCur - w) + 1;
       else x0 = t.actorX + xMoveCur;
       y0 = t.actorY + yMoveCur;
@@ -678,6 +680,7 @@
     function paintCelMajMin(xMoveCur, yMoveCur) {
       var w = t.width, h = t.height, ow = t.out.w, oh = t.out.h, left, top, x, y, i,
           src = t.srcptr, base = src.offset, mm, line = new Uint8Array(w), row, c;
+      if (t.actorHitMode) return 0;
       if (!t.mirror) left = (t.actorX - xMoveCur - w) + 1;
       else left = t.actorX + xMoveCur;
       top = t.actorY + yMoveCur;

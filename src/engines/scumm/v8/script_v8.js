@@ -997,7 +997,6 @@
           a = derefActor(args[1], "actorHit");
           if (a && a.actorHitTest) s.push(bool(a.actorHitTest(args[2], args[3] + (s._screenTop | 0))));
           else {
-            // not yet: Actor::actorHitTest (AKOS drawn in hit-test mode)
             debug(1, "o8_kernelGetFunctions: actorHit(" + args[1] + ", " + args[2] + ", " + args[3] + ") not supported");
             s.push(0);
           }
