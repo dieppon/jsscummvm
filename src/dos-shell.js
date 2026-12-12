@@ -670,9 +670,23 @@
     document.title = "JS ScummVM \u2014 " + title;
   }
 
+  // the address names the game that runs (?game=), and loses it when none
+  // does, so a reload or a link from it opens the same thing
+  function gameInAddress(gameId) {
+    var url;
+    if (!window.URL || !window.history.replaceState) return;
+    try {
+      url = new URL(window.location.href);
+      if (gameId) url.searchParams.set("game", gameId);
+      else url.searchParams.delete("game");
+      if (url.href !== window.location.href) window.history.replaceState(null, "", url.href);
+    } catch (e) { /* the address stays as it is */ }
+  }
+
   function startGame(game) {
     var id = ++launchId, bar = -1;
     running = true;
+    gameInAddress(game);
     nameGame(game);
     ScummVM.setCurrentGame(game);
     render();
@@ -703,6 +717,7 @@
       echo("");
       running = false;
       ScummVM.setCurrentGame(null);
+      gameInAddress(null);
       document.documentElement.classList.remove("has-game");
       render();
     });
@@ -735,6 +750,7 @@
     off = true;
     powerBtn.setAttribute("aria-pressed", "false");
     root.classList.add("is-powering-off");
+    gameInAddress(null);
 
     setTimeout(function () {
       root.classList.remove("is-powering-off");
@@ -780,8 +796,7 @@
   // time.
   var ALIASES = { mi: "monkey", mi1: "monkey" };
 
-  // (read from the address by index.html's head script, which then takes it
-  // out of the address)
+  // (read from the address by index.html's head script)
   function requestedGame() {
     var name = String(window.jsscummvmGame || "");
     if (!/^[A-Za-z0-9_-]+$/.test(name)) return null;

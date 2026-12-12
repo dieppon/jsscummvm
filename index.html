@@ -11,31 +11,13 @@
   <script>
     // ?game= boots straight into the game (dos-shell.js): name it under the
     // heading from the first paint (dos-shell.js keeps this class up to date
-    // after). The game is then taken out of the address, so what is saved
-    // from it -- an app on the home screen, a bookmark -- keeps the feed but
-    // opens on the shelf; this tab's history keeps it instead, so coming
-    // back to the page with Back or Forward starts the same game again. A
-    // reload, or the address typed again (which Chrome takes as a reload),
-    // opens on the shelf, as the address says.
+    // after). The address says which game runs: dos-shell.js puts ?game= in
+    // it when one starts and takes it out when the computer is switched off.
     (function() {
-      var m = /[?&]game=([^&#]*)/.exec(window.location.search), st = null, url, game = null, nav = null;
-      try { st = window.history.state; } catch (e) { /* none */ }
-      try { nav = window.performance.getEntriesByType("navigation")[0].type; } catch (e) { /* unknown */ }
+      var m = /[?&]game=([^&#]*)/.exec(window.location.search), game = null;
       if (m) { try { game = decodeURIComponent(m[1]); } catch (e) { game = m[1]; } }
-      else if (st && st.jsscummvmGame && nav == "back_forward") game = st.jsscummvmGame;
       window.jsscummvmGame = game || null;
-      // opened on the shelf after all: this entry no longer holds a game
-      if (!game && st && st.jsscummvmGame) {
-        try { window.history.replaceState(null, "", window.location.href); } catch (e) { /* kept */ }
-      }
       if (game) document.documentElement.classList.add("has-game");
-      if (m && window.URL) {
-        try {
-          url = new URL(window.location.href);
-          url.searchParams.delete("game");
-          window.history.replaceState({jsscummvmGame: game}, "", url.href);
-        } catch (e) { /* the address stays as it is */ }
-      }
     }());
     // the Info switch at the top right (jsscumm.js): the room around the
     // computer, unless info mode -- the log, instructions and credits on
@@ -3285,6 +3267,6 @@
   <script type="text/javascript" src="src/zip.js?v=bae04635"></script>
   <script type="text/javascript" src="src/scummvm-games.js?v=09f0bf92"></script>
   <script type="text/javascript" src="src/feed.js?v=0504170f"></script>
-  <script type="text/javascript" src="src/dos-shell.js?v=75f902d3"></script>
+  <script type="text/javascript" src="src/dos-shell.js?v=bc6ee0d4"></script>
 </body>
 </html>
