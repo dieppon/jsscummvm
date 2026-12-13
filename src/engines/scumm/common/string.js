@@ -258,6 +258,7 @@
       }
       t.setTalkingActor(0xFF);
     }
+    t._talkNoAnim = false;
     t._keepText = false;
     t.restoreCharsetBg();
   };

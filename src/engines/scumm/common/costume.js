@@ -454,12 +454,21 @@
     // Without the else nobody's mouth ever moved.
     t.runActorTalkScript = function(f) {
       var args = [], i;
+      // actor.cpp: CoMI's lines said without moving the head (ScummVM's
+      // have_msg 2, noted when the line began: our have_msg follows the
+      // text instead) leave whatever pose the scripts gave it, Full
+      // Throttle's likewise
+      if(s._version == 8 && s._talkNoAnim) return;
+      if(s._game == "ft" && s._string[0].no_talk_anim) return;
+      // and nothing happens with no one talking, out of the room, or when
+      // the actor already shows that animation
+      if(!s.getTalkingActor() || t.room != s._currentRoom || t.frame == f) return;
       if(t.talkScript) {
         for(i = 0; i < 16; i++) args[i] = 0;
         args[0] = t.number;
         args[1] = f;
         s.runScript(t.talkScript, 1, 0, args);
-      } else if(t.frame != f) {
+      } else {
         t.startAnimActor(f);
       }
     };

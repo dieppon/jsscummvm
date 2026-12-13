@@ -298,6 +298,8 @@
       t.playSpeech(t._lastStringTag);
 
       if (!t._keepText) t.stopTalk();
+      // (CoMI: whether this line moves the speaker's head, costume.js)
+      t._talkNoAnim = !!t._string[0].no_talk_anim;
       if (t._actorToPrintStrFor == 0xFF) {
         t.setTalkingActor(0xFF);
         t._charsetColor = t._string[0].color;
