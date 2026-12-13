@@ -674,7 +674,8 @@
           break;
         case SO_NEVER_ZCLIP: a.forceClip = 0; break;
         case SO_ALWAYS_ZCLIP:
-          a.forceClip = s.pop();
+          // a byte in ScummVM's actor: the scripts' -1 is 255
+          a.forceClip = s.pop() & 0xFF;
           // v8 uses 255 where earlier versions used 100
           if (a.forceClip == 255) a.forceClip = 100;
           break;
