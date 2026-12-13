@@ -890,7 +890,23 @@
     // One step of the turn, taking the short way round, via ScummVM's
     // interpolation table (Actor::updateActorDirection).
     t.updateActorDirection = function(isWalking) {
-      var dir = t.remapDirection(t.targetFacing, isWalking);
+      var dir, many, from, to, num, diff;
+      // Actor_v7::updateActorDirection: a turn goes one direction at a time,
+      // the short way round, through all 8 for a costume drawn in 8 (CoMI's
+      // Guybrush, who faces Wally at 225 degrees); none is snapped to 4
+      if(s._version >= 7 && !isWalking) {
+        s.costumeLoader.loadCostume(t.costume);
+        many = !!(s.costumeLoader.hasManyDirections && s.costumeLoader.hasManyDirections());
+        from = simpleDir(many, t.facing);
+        to = simpleDir(many, t.targetFacing);
+        num = many ? 8 : 4;
+        diff = to - from;
+        if(Math.abs(diff) > (num >> 1)) diff = -diff;
+        if(diff > 0) to = from + 1;
+        else if(diff < 0) to = from - 1;
+        return ((to + num) % num) * (many ? 45 : 90);
+      }
+      dir = t.remapDirection(t.targetFacing, isWalking);
 
       if(dir & 0x400)
         dir = _system.oldDirToNewDir(
@@ -899,6 +915,13 @@
 
       return dir;
     };
+    // util.cpp toSimpleDir: one of 8 directions, or of 4
+    function simpleDir(many, dir) {
+      var d = many ? [22, 72, 107, 157, 202, 252, 287, 337] : [71, 109, 251, 289], i;
+      for(i = 0; i < d.length - 1; i++)
+        if(dir >= d[i] && dir <= d[i + 1]) return i + 1;
+      return 0;
+    }
 
     t.showActor = function() {
       if(s._currentRoom == 0 || t.visible) return;
