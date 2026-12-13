@@ -728,12 +728,12 @@
   s.stopObjectCode = function() {
     var t = this, slot = t._vm.slot[t._currentScript];
 
-    if(slot.where != "global" && slot.where != "local") {
-      t.stopObjectScript(slot.number);
-    } else {
-      slot.number = 0;
-      slot.status = "dead";
-    }
+    // script.cpp stopObjectCode: only the script that ends goes -- not the
+    // object's others, such as CoMI's hook in the hold, whose room script
+    // is still in its cutscene when the inventory script it set off ends
+    slot.cutSceneOverride = 0;
+    slot.number = 0;
+    slot.status = "dead";
     t._currentScript = 0xFF;
   };
 
